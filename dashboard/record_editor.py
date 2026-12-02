@@ -28,6 +28,9 @@ from flask import abort, redirect, render_template, request, session, url_for
 from dashboard.data_browser import (ALWAYS_HIDDEN, CATALOG, HIDDEN_TYPES, LINK_LABEL, SCHEMA, _IDENT,
                                     column_label, format_value)
 
+import re as _re
+
+LONG_TEXT = _re.compile(r"(note|description|comment|summary|reason|detail|instruction|directions)", _re.I)
 SELECT_LIMIT = 1500       # link columns get a dropdown when the parent table is this small
 HISTORY_LIMIT = 50
 INT_TYPES = {"integer", "bigint", "smallint"}
@@ -67,7 +70,7 @@ def editable_fields(table):
                 else "enum" if dtype == "USER-DEFINED" else "text")
         out.append(dict(name=col, label=column_label(col, fks.get(col)), kind=kind, parent=fks.get(col),
                         udt=d.get("udt"), required=not d.get("nullable", True) and not d.get("default"),
-                        key=col in keys, long=kind == "text" and (d.get("max_length") or 1000) > 200))
+                        key=col in keys, long=kind == "text" and bool(LONG_TEXT.search(col))))
     return out
 
 
@@ -293,9 +296,9 @@ def register(app, get_db):
                 errors.append(str(e))
         return values, errors
 
-    def render(table, mode, fields, key=None, history=None, error=None, status=200):
+    def render(table, mode, fields, key=None, history=None, error=None, status=200, record_label=None):
         return render_template("record_form.html", table=table, info=CATALOG[table], mode=mode, fields=fields,
-                               key=key or {}, history=history, error=error,
+                               key=key or {}, history=history, error=error, record_label=record_label,
                                editor_name=session.get("editor_name", ""),
                                hidden_note=bool(CATALOG[table].get("hidden"))), status
 
@@ -340,7 +343,9 @@ def register(app, get_db):
                 for f in fields:
                     f["value"] = request.form.get(f["name"], "")
                 return render(table, "edit", fields, key, record_history(cur, table, key), error, 400)
-            return render(table, "edit", build_form(cur, table, current), key, record_history(cur, table, key))
+            label = link_label(cur, table, next(iter(key.values()))) if len(key) == 1 else None
+            return render(table, "edit", build_form(cur, table, current), key, record_history(cur, table, key),
+                          record_label=label)
         finally:
             conn.close()
 

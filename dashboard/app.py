@@ -257,6 +257,75 @@ def api_qa_summary():
         conn.close()
 
 
+def home_summary(cur):
+    """Counts and recent sampling activity for the Home page (also served at /api/home_summary)."""
+    cur.execute("SELECT COUNT(*) FROM site")
+    sites_total = cur.fetchone()[0]
+    cur.execute("SELECT COUNT(*) FROM site WHERE is_active = true")
+    sites_active = cur.fetchone()[0]
+    cur.execute("SELECT COUNT(*) FROM visit")
+    visits = cur.fetchone()[0]
+    cur.execute("SELECT COUNT(*) FROM chemical")
+    chemistry = cur.fetchone()[0]
+    cur.execute("SELECT COUNT(*) FROM result_flag")
+    qa_flags = cur.fetchone()[0]
+    cur.execute(FLAGGED_CHEMISTRY_SQL)
+    flagged_chemistry = cur.fetchone()[0]
+    cur.execute(
+        "SELECT COUNT(*) FROM result_flag WHERE flag_type_id IN "
+        "(SELECT flag_type_id FROM flag_type WHERE code = 'Exceedance')"
+    )
+    exceedance_flags = cur.fetchone()[0]
+    cur.execute(
+        "SELECT COUNT(*) FROM result_flag WHERE flag_type_id IN "
+        "(SELECT flag_type_id FROM flag_type WHERE code = 'Meter_Failed_Test')"
+    )
+    meter_fail_flags = cur.fetchone()[0]
+    cur.execute("SELECT COUNT(*) FROM volunteer")
+    volunteers = cur.fetchone()[0]
+    cur.execute("SELECT COUNT(*) FROM equipment WHERE equipment_code ~* '^TWI[0-9]{3}$'")
+    equipment = cur.fetchone()[0]
+    cur.execute(
+        """
+        SELECT s.site_code,
+               w.name AS waterbody_name,
+               MAX(v.sample_date)::text AS last_sample_date,
+               COUNT(v.visit_id) AS visit_count
+        FROM site s
+        JOIN visit v ON v.site_id = s.site_id
+        LEFT JOIN waterbody w ON w.waterbody_id = s.waterbody_id
+        GROUP BY s.site_id, s.site_code, w.name
+        HAVING MAX(v.sample_date) IS NOT NULL
+        ORDER BY MAX(v.sample_date) DESC, s.site_code
+        LIMIT 8
+        """
+    )
+    recent = [
+        {
+            "site_code": r[0],
+            "waterbody_name": r[1],
+            "last_sample_date": r[2],
+            "visit_count": r[3],
+        }
+        for r in cur.fetchall()
+    ]
+    payload = {
+            "sites_total": sites_total,
+            "sites_active": sites_active,
+            "sampling_visits": visits,
+            "chemistry_results": chemistry,
+            "qa_flags": qa_flags,
+            "flagged_chemistry_results": flagged_chemistry,
+            "exceedance_flags": exceedance_flags,
+            "meter_related_flags": meter_fail_flags,
+            "recent_sites": recent,
+        }
+    if not is_public_demo_mode():
+        payload["volunteers"] = volunteers
+        payload["equipment"] = equipment
+    return payload
+
+
 @app.route("/api/home_summary")
 def api_home_summary():
     """
@@ -267,72 +336,7 @@ def api_home_summary():
     if err:
         return err
     try:
-        cur = conn.cursor()
-        cur.execute("SELECT COUNT(*) FROM site")
-        sites_total = cur.fetchone()[0]
-        cur.execute("SELECT COUNT(*) FROM site WHERE is_active = true")
-        sites_active = cur.fetchone()[0]
-        cur.execute("SELECT COUNT(*) FROM visit")
-        visits = cur.fetchone()[0]
-        cur.execute("SELECT COUNT(*) FROM chemical")
-        chemistry = cur.fetchone()[0]
-        cur.execute("SELECT COUNT(*) FROM result_flag")
-        qa_flags = cur.fetchone()[0]
-        cur.execute(FLAGGED_CHEMISTRY_SQL)
-        flagged_chemistry = cur.fetchone()[0]
-        cur.execute(
-            "SELECT COUNT(*) FROM result_flag WHERE flag_type_id IN "
-            "(SELECT flag_type_id FROM flag_type WHERE code = 'Exceedance')"
-        )
-        exceedance_flags = cur.fetchone()[0]
-        cur.execute(
-            "SELECT COUNT(*) FROM result_flag WHERE flag_type_id IN "
-            "(SELECT flag_type_id FROM flag_type WHERE code = 'Meter_Failed_Test')"
-        )
-        meter_fail_flags = cur.fetchone()[0]
-        cur.execute("SELECT COUNT(*) FROM volunteer")
-        volunteers = cur.fetchone()[0]
-        cur.execute("SELECT COUNT(*) FROM equipment WHERE equipment_code ~* '^TWI[0-9]{3}$'")
-        equipment = cur.fetchone()[0]
-        cur.execute(
-            """
-            SELECT s.site_code,
-                   w.name AS waterbody_name,
-                   MAX(v.sample_date)::text AS last_sample_date,
-                   COUNT(v.visit_id) AS visit_count
-            FROM site s
-            JOIN visit v ON v.site_id = s.site_id
-            LEFT JOIN waterbody w ON w.waterbody_id = s.waterbody_id
-            GROUP BY s.site_id, s.site_code, w.name
-            HAVING MAX(v.sample_date) IS NOT NULL
-            ORDER BY MAX(v.sample_date) DESC, s.site_code
-            LIMIT 8
-            """
-        )
-        recent = [
-            {
-                "site_code": r[0],
-                "waterbody_name": r[1],
-                "last_sample_date": r[2],
-                "visit_count": r[3],
-            }
-            for r in cur.fetchall()
-        ]
-        payload = {
-                "sites_total": sites_total,
-                "sites_active": sites_active,
-                "sampling_visits": visits,
-                "chemistry_results": chemistry,
-                "qa_flags": qa_flags,
-                "flagged_chemistry_results": flagged_chemistry,
-                "exceedance_flags": exceedance_flags,
-                "meter_related_flags": meter_fail_flags,
-                "recent_sites": recent,
-            }
-        if not is_public_demo_mode():
-            payload["volunteers"] = volunteers
-            payload["equipment"] = equipment
-        return jsonify(payload)
+        return jsonify(home_summary(conn.cursor()))
     finally:
         conn.close()
 
@@ -822,7 +826,21 @@ def export_wqx():
 
 @app.route("/")
 def index():
-    return render_template("home.html")
+    # Render the counts with the page so the tiles don't sit on "Loading…";
+    # the page falls back to /api/home_summary if this fails.
+    summary = None
+    conn = None
+    try:
+        conn = get_db()
+        summary = home_summary(conn.cursor())
+        json.dumps(summary)  # only pass along plain values
+    except Exception:
+        summary = None
+        app.logger.exception("home summary failed")
+    finally:
+        if conn is not None:
+            conn.close()
+    return render_template("home.html", summary=summary)
 
 
 @app.route("/map")

@@ -2099,11 +2099,15 @@ th {
   letter-spacing: 0.06em;
 }
 th {
-  text-transform: uppercase;
-  font-size: 0.7rem;
+  /* Normal case so units read correctly (mg/L, pH, µS/cm), not MG/L, PH. */
+  text-transform: none;
+  letter-spacing: 0.01em;
+  font-size: 0.78rem;
+  font-weight: 600;
   color: var(--muted);
   background: #fafbf8;
 }
+.nowrap, .data-table td.date { white-space: nowrap; }
 
 /* Page headers get a short leaf-green accent rule */
 .page-header h1::after,
@@ -2437,3 +2441,39 @@ main > div > header > h1::after {
 .capacity-high .capacity-bar span { background: var(--danger); }
 .capacity-unknown .capacity-bar { opacity: 0.5; }
 .capacity-note { font-size: 0.82rem; margin: 0; }
+
+/* ---- Wider layout for data-heavy pages ---- */
+.main:has(.page-wide) { max-width: 1600px; }
+.help-toggle { margin: 0.25rem 0 0.75rem; font-size: 0.88rem; color: var(--muted); }
+.help-toggle summary { cursor: pointer; color: var(--link); width: fit-content; }
+.help-toggle p { margin: 0.4rem 0 0; }
+.record-eyebrow { margin: 0 0 0.15rem; font-family: var(--font-display); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.report-latest-date { font-size: 0.8rem; }
+
+/* —— Map page: list beside a full-height map —— */
+.map-layout { display: grid; grid-template-columns: 300px 1fr; gap: 1rem; align-items: stretch; }
+.map-page .map-panel, .map-page #map { height: calc(100vh - 230px); min-height: 420px; max-height: none; }
+.map-side { display: flex; flex-direction: column; min-height: 0; height: calc(100vh - 230px); min-height: 420px; }
+.map-search input { width: 100%; }
+.map-filters { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.6rem 0 0.4rem; }
+.map-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.25rem 0.6rem; font-size: 0.82rem;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface, #fff); color: var(--text); cursor: pointer; }
+.map-chip.is-on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); font-weight: 600; }
+.map-dot { display: inline-block; width: 0.65rem; height: 0.65rem; border-radius: 50%; flex: none; }
+.map-dot.age-recent { background: #2f7d4f; } .map-dot.age-mid { background: #c78a1c; } .map-dot.age-old { background: #8a8f98; }
+.map-page .map-legend { margin: 0 0 0.4rem; font-size: 0.82rem; }
+.map-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; border: 1px solid var(--border); border-radius: var(--radius); }
+.map-list li + li { border-top: 1px solid var(--border); }
+.map-list button { display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0.4rem 0.6rem; border: 0; background: none;
+  text-align: left; font: inherit; font-size: 0.88rem; color: inherit; cursor: pointer; }
+.map-list button:hover:not(:disabled), .map-list button:focus-visible { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.map-list button:disabled { cursor: default; opacity: 0.6; }
+.map-item-main { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-item-date { font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.map-empty { padding: 0.6rem; }
+@media (max-width: 800px) {
+  .map-layout { grid-template-columns: 1fr; }
+  .map-side { height: auto; min-height: 0; order: 2; }
+  .map-list { max-height: 320px; }
+  .map-page .map-panel, .map-page #map { height: 60vh; min-height: 320px; }
+}

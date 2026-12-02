@@ -5,6 +5,8 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 {% endblock %}
 {% block content %}
+{% macro num(v) %}{% if v is number %}{{ '{:,}'.format(v) }}{% else %}—{% endif %}{% endmacro %}
+{% set sm = summary or {} %}
 <div class="home-dashboard">
   <section class="home-hero">
     <h1>StreamWatch</h1>
@@ -18,19 +20,19 @@
   <section class="home-metrics" aria-label="Monitoring summary">
     <div class="metric">
       <span class="metric-label" id="metric-sites-label">Total sites</span>
-      <span class="metric-value is-muted" id="metric-sites" aria-labelledby="metric-sites-label">Loading…</span>
+      <span class="metric-value{% if not summary %} is-muted{% endif %}" id="metric-sites" aria-labelledby="metric-sites-label">{% if summary %}{{ num(sm.sites_total) }}{% else %}Loading…{% endif %}</span>
     </div>
     <div class="metric">
       <span class="metric-label" id="metric-visits-label">Sampling visits</span>
-      <span class="metric-value is-muted" id="metric-visits" aria-labelledby="metric-visits-label">Loading…</span>
+      <span class="metric-value{% if not summary %} is-muted{% endif %}" id="metric-visits" aria-labelledby="metric-visits-label">{% if summary %}{{ num(sm.sampling_visits) }}{% else %}Loading…{% endif %}</span>
     </div>
     <div class="metric">
       <span class="metric-label" id="metric-chem-label">Chemistry results</span>
-      <span class="metric-value is-muted" id="metric-chem" aria-labelledby="metric-chem-label">Loading…</span>
+      <span class="metric-value{% if not summary %} is-muted{% endif %}" id="metric-chem" aria-labelledby="metric-chem-label">{% if summary %}{{ num(sm.chemistry_results) }}{% else %}Loading…{% endif %}</span>
     </div>
     <div class="metric">
-      <span class="metric-label" id="metric-qa-label">Current QA flags</span>
-      <span class="metric-value is-muted" id="metric-qa" aria-labelledby="metric-qa-label">Loading…</span>
+      <span class="metric-label" id="metric-qa-label">Flagged chemistry results</span>
+      <span class="metric-value{% if not summary %} is-muted{% endif %}" id="metric-qa" aria-labelledby="metric-qa-label">{% if summary %}{{ num(sm.flagged_chemistry_results) }}{% else %}Loading…{% endif %}</span>
     </div>
   </section>
 
@@ -49,19 +51,19 @@
         <h2 class="home-panel-title" id="home-qa-title">Data quality</h2>
         <a class="home-panel-action" href="/qa">Data quality</a>
       </div>
-      <p class="muted" id="home-qa-status">Loading data-quality summary…</p>
-      <dl class="home-qa-stats" id="home-qa-stats" hidden>
+      <p class="muted" id="home-qa-status"{% if summary %} hidden{% endif %}>Loading data-quality summary…</p>
+      <dl class="home-qa-stats" id="home-qa-stats"{% if not summary %} hidden{% endif %}>
         <div>
-          <dt>Flagged chemistry results</dt>
-          <dd id="qa-flagged">—</dd>
+          <dt>Result flags (all types)</dt>
+          <dd id="qa-flagged">{{ num(sm.qa_flags) }}</dd>
         </div>
         <div>
           <dt>Exceedance flags</dt>
-          <dd id="qa-exceedance">—</dd>
+          <dd id="qa-exceedance">{{ num(sm.exceedance_flags) }}</dd>
         </div>
         <div>
           <dt>Meter-related flags</dt>
-          <dd id="qa-meter">—</dd>
+          <dd id="qa-meter">{{ num(sm.meter_related_flags) }}</dd>
         </div>
       </dl>
       <p class="muted home-qa-footnote">
@@ -76,8 +78,9 @@
       <a class="home-panel-action" href="/sites">Browse sites</a>
     </div>
     <div class="home-activity panel">
-      <p class="muted" id="home-activity-status">Loading recent monitoring activity…</p>
-      <div class="table-wrap" id="home-activity-wrap" hidden>
+      {% set recent = sm.recent_sites or [] %}
+      <p class="muted" id="home-activity-status"{% if recent %} hidden{% endif %}>{% if summary %}No recent monitoring activity available{% else %}Loading recent monitoring activity…{% endif %}</p>
+      <div class="table-wrap" id="home-activity-wrap"{% if not recent %} hidden{% endif %}>
         <table>
           <thead>
             <tr>
@@ -87,7 +90,9 @@
               <th scope="col">Sampling visits</th>
             </tr>
           </thead>
-          <tbody id="home-activity-tbody"></tbody>
+          <tbody id="home-activity-tbody">{% for row in recent %}
+            <tr><td><a href="{{ url_for('site_detail_page', site_code=row.site_code) }}">{{ row.site_code }}</a></td>
+              <td>{{ row.waterbody_name or '—' }}</td><td class="date">{{ row.last_sample_date or '—' }}</td><td>{{ num(row.visit_count) }}</td></tr>{% endfor %}</tbody>
         </table>
       </div>
     </div>
@@ -98,13 +103,13 @@
     <div class="home-ops-grid">
       <div class="home-ops-block panel">
         <h3 class="home-ops-heading">Volunteers</h3>
-        <p class="home-ops-count"><span id="ops-volunteers" class="is-muted">Loading…</span></p>
+        <p class="home-ops-count"><span id="ops-volunteers"{% if not summary %} class="is-muted"{% endif %}>{% if summary %}{{ num(sm.volunteers) }} records{% else %}Loading…{% endif %}</span></p>
         <p class="muted">Review profiles, training, and site assignments.</p>
         <a href="/volunteers">Open Volunteers</a>
       </div>
       <div class="home-ops-block panel">
         <h3 class="home-ops-heading">Equipment</h3>
-        <p class="home-ops-count"><span id="ops-equipment" class="is-muted">Loading…</span></p>
+        <p class="home-ops-count"><span id="ops-equipment"{% if not summary %} class="is-muted"{% endif %}>{% if summary %}{{ num(sm.equipment) }} meters{% else %}Loading…{% endif %}</span></p>
         <p class="muted">Review CAT meter inventory and testing history.</p>
         <a href="/equipment">Open Equipment</a>
       </div>
@@ -156,16 +161,19 @@
     if (act) act.textContent = 'Unable to load recent monitoring activity';
   }
 
-  fetch('/api/home_summary')
+  // Counts arrive with the page; only fetch them if the server couldn't.
+  ({% if summary %}Promise.resolve(null){% else %}fetch('/api/home_summary'){% endif %})
     .then(function(r) {
+      if (!r) return null;
       if (!r.ok) throw new Error(String(r.status));
       return r.json();
     })
     .then(function(data) {
+      if (!data) return;
       setText('metric-sites', fmtNumber(data.sites_total) || '—', false);
       setText('metric-visits', fmtNumber(data.sampling_visits) || '—', false);
       setText('metric-chem', fmtNumber(data.chemistry_results) || '—', false);
-      setText('metric-qa', fmtNumber(data.qa_flags) || '—', false);
+      setText('metric-qa', fmtNumber(data.flagged_chemistry_results) || '—', false);
 
       setText('ops-volunteers', (fmtNumber(data.volunteers) || '—') + ' records', false);
       setText('ops-equipment', (fmtNumber(data.equipment) || '—') + ' meters', false);
@@ -175,7 +183,7 @@
       if (qaStatus && qaStats) {
         qaStatus.hidden = true;
         qaStats.hidden = false;
-        setText('qa-flagged', fmtNumber(data.flagged_chemistry_results) || '—', false);
+        setText('qa-flagged', fmtNumber(data.qa_flags) || '—', false);
         setText('qa-exceedance', fmtNumber(data.exceedance_flags) || '—', false);
         setText('qa-meter', fmtNumber(data.meter_related_flags) || '—', false);
       }
