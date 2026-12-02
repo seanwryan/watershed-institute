@@ -1265,18 +1265,32 @@ def site_new():
 
 @app.route("/site/<site_code>")
 def site_detail_page(site_code):
-    report = None
+    """Site hub: header, parameter tiles with trends, visits, biology and the printable report.
+
+    Rendered on the server so the page arrives complete (no "Loading…")."""
+    from dashboard.site_hub import site_hub
+
+    hub, report, failed = None, None, False
     try:
         conn = get_db()
         try:
             conn.set_session(readonly=True)
-            report = data_tools.site_report(conn.cursor(), site_code)
+            cur = conn.cursor()
+            hub = site_hub(cur, site_code, staff=not is_public_demo_mode())
+            if hub is not None:
+                try:
+                    report = data_tools.site_report(cur, site_code)
+                except Exception:
+                    app.logger.exception("Site report unavailable for %s", site_code)
         finally:
             conn.close()
-    except Exception:  # the report is optional; the rest of the page loads from the API
-        app.logger.exception("Site report unavailable for %s", site_code)
-        report = None
-    return render_template("site_detail.html", site_code=site_code, report=report)
+    except Exception:
+        app.logger.exception("Site page failed for %s", site_code)
+        failed = True
+    if hub is None and not failed:
+        return render_template("error.html", code="Site not found", title=f"We couldn't find site {site_code}",
+                               message="Check the site code, or browse the full list of sites."), 404
+    return render_template("site_detail.html", site_code=site_code, hub=hub, report=report, failed=failed)
 
 
 @app.route("/site/<site_code>/edit", methods=["GET", "POST"])
@@ -2143,6 +2157,18 @@ def visit_detail_page(visit_id):
         review_notes = data_tools.load_visit_notes(cur, visit_id)
         note_choices = data_tools.note_targets(cur, visit_id) if review_notes is not None else []
         note_on = request.args.get("note_on", "")
+        try:
+            from dashboard.site_hub import visit_context
+            cur.execute("SAVEPOINT visit_ctx")
+            context = visit_context(cur, visit)
+            cur.execute("RELEASE SAVEPOINT visit_ctx")
+        except Exception:
+            app.logger.exception("Visit context unavailable for %s", visit_id)
+            try:
+                cur.execute("ROLLBACK TO SAVEPOINT visit_ctx")
+            except Exception:
+                pass
+            context = None
         notice = None
         if request.args.get("qa_warn") == "1":
             notice = (
@@ -2161,6 +2187,7 @@ def visit_detail_page(visit_id):
             review_notes=review_notes,
             note_choices=note_choices,
             note_on=note_on if note_on in dict(note_choices) else "visit",
+            context=context,
         )
     finally:
         conn.close()

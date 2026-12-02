@@ -177,11 +177,53 @@ def test_site_page_includes_printable_report():
                   bugs=[dict(date=date(2024, 10, 1), njis=Decimal("18"), njis_rating="Good", hgmi_genus=None,
                              hgmi_family=None, hgmi_rating=None, cpmi=None, cpmi_rating=None)],
                   visits=80, first=date(2015, 5, 1), last=date(2025, 9, 1), generated="December 2, 2026")
+    hub = sample_hub()
     with patch("dashboard.data_tools.site_report", return_value=report), \
+         patch("dashboard.site_hub.site_hub", return_value=hub), \
          patch("dashboard.app.get_db", return_value=MagicMock()):
         html = app.test_client().get("/site/AC1").get_data(as_text=True)
     assert 'id="site-report"' in html and "9 of 50" in html and "rating-good" in html
     assert "show=over_standard" in html
+
+
+def sample_hub():
+    from dashboard.site_hub import _param_tile
+    tile = _param_tile("e_coli_mpn_100ml", "E. coli", "MPN/100 mL",
+                       [(date(2024, 6, 1), Decimal("120")), (date(2025, 6, 1), Decimal("300"))])
+    site = dict(site_code="AC1", waterbody="Assunpink Creek", description="Below the dam", latitude=40.2,
+                longitude=-74.6, is_active=True, habitat_type="Low Gradient", municipalities=["Hamilton"],
+                subwatersheds=[], property_type=None, notes=None, walking_directions=None, parking_details=None,
+                water_access=None, environmental_hazards=None)
+    visits = [dict(visit_id=7, sample_date=date(2025, 6, 1), sample_time=None, sample_code=None, method="BACT",
+                   chemistry=False, bacteria=True, biology=False, habitat=False, open_notes=1)]
+    return dict(site=site, params=[tile], chart=[dict(key=tile["key"], label=tile["label"], unit=tile["unit"],
+                standard=tile["standard"], series=tile["series"])], visits=visits, bugs=[], people=[],
+                years=[2025], visit_count=1, first=date(2024, 6, 1), last=date(2025, 6, 1), over_total=1, days_since=40)
+
+
+def test_site_hub_page_shows_tiles_tabs_and_visits():
+    with patch("dashboard.data_tools.site_report", return_value=None), \
+         patch("dashboard.site_hub.site_hub", return_value=sample_hub()), \
+         patch("dashboard.app.get_db", return_value=MagicMock()):
+        html = app.test_client().get("/site/AC1").get_data(as_text=True)
+    assert 'data-param="e_coli_mpn_100ml"' in html and "Over 235" in html  # latest 300 > 235
+    assert 'role="tab"' in html and 'id="panel-visits"' in html and "/visits/7" in html
+    assert "1 open note" in html and "Jun 1, 2025" in html and "Loading" not in html
+
+
+def test_unknown_site_is_a_friendly_404():
+    with patch("dashboard.site_hub.site_hub", return_value=None), \
+         patch("dashboard.app.get_db", return_value=MagicMock()):
+        r = app.test_client().get("/site/NOPE")
+    assert r.status_code == 404 and b"find site NOPE" in r.data
+
+
+def test_sparkline_scales_points_into_the_box():
+    from dashboard.site_hub import sparkline
+    sp = sparkline([(date(2024, 1, 1), 1), (date(2024, 7, 1), 3), (date(2025, 1, 1), 2)], standard=2.5)
+    xs = [float(p.split(",")[0]) for p in sp["points"].split()]
+    assert xs[0] == 3 and xs[-1] == 157 and sp["std_y"] is not None
+    assert sparkline([(date(2024, 1, 1), 1)]) is None
 
 
 def test_export_page_offers_workbook_layout():

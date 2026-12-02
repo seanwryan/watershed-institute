@@ -1,52 +1,199 @@
 {% extends "base.html" %}
-{% block title %}StreamWatch – Site {{ site_code }}{% endblock %}
+{% import "_icons.html" as ic %}
+{% from "_state.html" import state %}
+{% set s = hub.site if hub else {} %}
+{% block title %}StreamWatch – {{ site_code }}{% if s.waterbody %} · {{ s.waterbody }}{% endif %}{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="/static/js/streamwatch_params.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 {% endblock %}
 {% block content %}
-<div class="page-monitoring site-profile" id="site-profile" data-site-code="{{ site_code }}">
-  <nav class="breadcrumb" aria-label="Breadcrumb">
-    <a href="/sites">Sites</a>
-    <span class="breadcrumb-sep" aria-hidden="true">/</span>
-    <span aria-current="page">{{ site_code }}</span>
-  </nav>
+{% if failed %}
+{{ state("This site couldn't load", "The database didn't answer in time. Try again in a moment.", code="Site " ~ site_code, actions=[("Try again", request.path), ("Browse sites", "/sites")]) }}
+{% else %}
+{% set writable = not read_only_mode %}
+<div class="page-monitoring page-wide site-hub" id="site-profile" data-site-code="{{ site_code }}">
+  <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/sites">Sites</a> <span class="breadcrumb-sep" aria-hidden="true">/</span> <span aria-current="page">{{ s.site_code }}</span></nav>
 
-  <div id="site-error" class="alert alert-error" style="display:none;" role="alert"></div>
-
-  <header class="site-header-block" id="site-header-block">
-    <p class="muted">Loading site profile…</p>
+  <header class="hub-header">
+    <div class="hub-title">
+      <h1>{{ s.site_code }} {% if s.is_active %}<span class="badge badge-success">Active</span>{% else %}<span class="badge badge-warning">Inactive</span>{% endif %}</h1>
+      <p class="hub-subtitle">
+        {{ s.waterbody or 'No stream or lake on file' }}
+        {%- if s.habitat_type %} · {{ s.habitat_type }}{% endif %}
+        {%- if s.municipalities %} · {{ s.municipalities|join(', ') }}{% endif %}
+      </p>
+      {% if s.description %}<p class="hub-desc">{{ s.description }}</p>{% endif %}
+    </div>
+    <div class="hub-actions no-print" role="toolbar" aria-label="Site actions">
+      {% if writable %}<a class="btn-primary" href="/visits/new?site={{ s.site_code|urlencode }}">{{ ic.icon('plus') }}Add visit</a>
+      <a class="btn-secondary" href="/site/{{ s.site_code|urlencode }}/edit">Edit site</a>{% endif %}
+      <a class="btn-secondary" href="/explore?site_code={{ s.site_code|urlencode }}">{{ ic.icon('chart') }}Charts</a>
+      <a class="btn-secondary" href="/export?site_code={{ s.site_code|urlencode }}">{{ ic.icon('download') }}Export</a>
+    </div>
   </header>
 
-  <section class="site-snapshot panel" id="site-snapshot" hidden aria-label="Monitoring snapshot"></section>
+  <dl class="hub-facts">
+    <div><dt>Last sampled</dt><dd>{{ hub.last|fdate('Never') }}{% if hub.days_since is not none %} <span class="muted">· {% if hub.days_since == 0 %}today{% elif hub.days_since < 60 %}{{ hub.days_since }} days ago{% elif hub.days_since < 730 %}{{ (hub.days_since / 30.4)|round|int }} months ago{% else %}{{ (hub.days_since / 365.25)|round(1) }} years ago{% endif %}</span>{% endif %}</dd></div>
+    <div><dt>Visits</dt><dd>{{ '{:,}'.format(hub.visit_count) }}{% if hub.first %} <span class="muted">· since {{ hub.first.year }}</span>{% endif %}</dd></div>
+    <div><dt>Results over a standard</dt><dd>{% if hub.over_total %}<a href="{{ url_for('qa_review_page', site_code=site_code, show='over_standard') }}">{{ '{:,}'.format(hub.over_total) }}</a>{% else %}None{% endif %}</dd></div>
+    <div><dt>Biology scores</dt><dd>{{ hub.bugs|length }}{% if hub.bugs %} <span class="muted">· latest {{ hub.bugs[0].date|fdate }}</span>{% endif %}</dd></div>
+  </dl>
 
-  <div class="site-detail-grid">
-    <section class="site-location panel" id="site-location" hidden aria-labelledby="site-location-title">
-      <h2 class="home-panel-title" id="site-location-title">Location</h2>
-      <div id="site-location-body"></div>
-    </section>
-
-    <section class="site-actions-panel panel" id="site-actions" hidden aria-labelledby="site-actions-title">
-      <h2 class="home-panel-title" id="site-actions-title">Actions</h2>
-      <div class="site-actions" id="site-actions-body"></div>
-    </section>
+  <div class="tabs no-print" role="tablist" aria-label="Site sections">
+    <button type="button" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true" data-tab="overview">Overview</button>
+    <button type="button" role="tab" id="tab-visits" aria-controls="panel-visits" aria-selected="false" data-tab="visits">Visits <span class="tab-count">{{ '{:,}'.format(hub.visit_count) }}</span></button>
+    <button type="button" role="tab" id="tab-biology" aria-controls="panel-biology" aria-selected="false" data-tab="biology">Biology <span class="tab-count">{{ hub.bugs|length }}</span></button>
+    {% if report %}<button type="button" role="tab" id="tab-report" aria-controls="panel-report" aria-selected="false" data-tab="report">Report</button>{% endif %}
   </div>
 
-  <section class="site-recent panel" id="site-recent" hidden aria-labelledby="site-recent-title">
-    <div class="home-panel-head">
-      <h2 class="home-panel-title" id="site-recent-title">Recent monitoring</h2>
-      <a class="home-panel-action" id="site-explore-link" href="/explore?site_code={{ site_code }}">Explore trends</a>
+  {# ------------------------------------------------------------ Overview #}
+  <section class="tab-panel" role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
+    <div class="hub-section-head">
+      <h2>Water quality</h2>
+      <p class="muted">Latest result for each parameter, with every result since {{ hub.first.year if hub.first else '—' }} as a trend line. Select a parameter to see its full chart.</p>
     </div>
-    <p class="muted" id="site-recent-empty" hidden>No recent monitoring results are available for this site.</p>
-    <div class="table-wrap" id="site-recent-wrap" hidden>
-      <table class="data-table data-table-clickable" id="recent-table">
-        <thead></thead>
-        <tbody></tbody>
-      </table>
+    {% if hub.params %}
+    <div class="param-grid" id="param-grid">
+      {% for p in hub.params %}
+      <button type="button" class="param-tile status-{{ p.status }}" data-param="{{ p.key }}" aria-expanded="false" aria-controls="param-chart">
+        <span class="param-head"><span class="param-name">{{ p.label }}</span>{% if p.unit %}<span class="param-unit">{{ p.unit }}</span>{% endif %}</span>
+        <span class="param-value">{{ p.latest_text }}</span>
+        {% if p.spark %}
+        <svg class="sparkline" viewBox="0 0 {{ p.spark.w }} {{ p.spark.h }}" preserveAspectRatio="none" aria-hidden="true">
+          <polygon class="spark-area" points="{{ p.spark.area }}"/>
+          {% if p.spark.std_y is not none %}<line class="spark-std" x1="0" x2="{{ p.spark.w }}" y1="{{ p.spark.std_y }}" y2="{{ p.spark.std_y }}"/>{% endif %}
+          <polyline class="spark-line" points="{{ p.spark.points }}" vector-effect="non-scaling-stroke"/>
+        </svg>
+        {% else %}<span class="sparkline sparkline-empty muted">One result so far</span>{% endif %}
+        <span class="param-foot">
+          <span>{{ p.latest_date|fdate }} · median {{ p.median_text }}</span>
+          {% if p.status == 'over' %}<span class="chip chip-danger">Over {{ p.standard }}</span>
+          {% elif p.over %}<span class="chip chip-warning">{{ p.over }} of {{ p.n }} over {{ p.standard }}</span>
+          {% elif p.status == 'ok' %}<span class="chip chip-ok">Under {{ p.standard }}</span>{% endif %}
+        </span>
+      </button>
+      {% endfor %}
+    </div>
+    <div class="panel param-chart" id="param-chart" hidden>
+      <div class="param-chart-head">
+        <div><h3 id="param-chart-title">—</h3><p class="muted" id="param-chart-meta"></p></div>
+        <div class="param-chart-actions"><a class="btn-secondary" id="param-chart-open" href="#">Open in Charts</a>
+          <button type="button" class="icon-btn" id="param-chart-close" aria-label="Close chart">{{ ic.icon('close') }}</button></div>
+      </div>
+      <div class="param-chart-canvas"><canvas id="param-chart-canvas" aria-label="Chart of the selected parameter over time" role="img"></canvas></div>
+    </div>
+    <script type="application/json" id="param-data">{{ hub.chart|tojson }}</script>
+    {% else %}
+    <div class="panel empty-panel"><p><strong>No water-quality results yet.</strong> Results appear here once a visit has chemistry or E. coli data.</p>
+      {% if writable %}<a class="btn-primary" href="/visits/new?site={{ s.site_code|urlencode }}">Add the first visit</a>{% endif %}</div>
+    {% endif %}
+
+    <div class="hub-columns">
+      <section class="panel" aria-labelledby="loc-title">
+        <h2 id="loc-title">Location</h2>
+        {% if s.latitude is not none and s.longitude is not none %}
+        <div id="site-mini-map" class="site-mini-map" data-lat="{{ s.latitude }}" data-lng="{{ s.longitude }}" role="img" aria-label="Map showing where {{ s.site_code }} is"></div>
+        {% else %}<p class="muted">No coordinates on file for this site.</p>{% endif %}
+        <dl class="fact-list">
+          {% if s.latitude is not none %}<div><dt>Coordinates</dt><dd>{{ '%.5f'|format(s.latitude) }}, {{ '%.5f'|format(s.longitude) }} · <a href="https://www.google.com/maps/dir/?api=1&destination={{ s.latitude }},{{ s.longitude }}" target="_blank" rel="noopener">Directions</a></dd></div>{% endif %}
+          {% if s.municipalities %}<div><dt>Town</dt><dd>{{ s.municipalities|join(', ') }}</dd></div>{% endif %}
+          {% if s.subwatersheds %}<div><dt>Subwatershed</dt><dd>{{ s.subwatersheds|join(', ') }}</dd></div>{% endif %}
+          {% if s.property_type %}<div><dt>Property</dt><dd>{{ s.property_type }}</dd></div>{% endif %}
+        </dl>
+        {% if s.walking_directions or s.parking_details or s.water_access or s.environmental_hazards or s.notes %}
+        <details class="access-details"><summary>Access and safety notes</summary>
+          <dl class="fact-list">
+            {% if s.parking_details %}<div><dt>Parking</dt><dd>{{ s.parking_details }}</dd></div>{% endif %}
+            {% if s.walking_directions %}<div><dt>Walking directions</dt><dd>{{ s.walking_directions }}</dd></div>{% endif %}
+            {% if s.water_access %}<div><dt>Water access</dt><dd>{{ s.water_access }}</dd></div>{% endif %}
+            {% if s.environmental_hazards %}<div><dt>Hazards</dt><dd>{{ s.environmental_hazards }}</dd></div>{% endif %}
+            {% if s.notes %}<div><dt>Notes</dt><dd>{{ s.notes }}</dd></div>{% endif %}
+          </dl>
+        </details>
+        {% endif %}
+      </section>
+
+      <div class="hub-stack">
+        <section class="panel" aria-labelledby="recent-title">
+          <div class="panel-head"><h2 id="recent-title">Recent visits</h2><a href="#visits" data-goto="visits">All {{ '{:,}'.format(hub.visit_count) }}</a></div>
+          {% if hub.visits %}
+          <ul class="visit-list">
+            {% for v in hub.visits[:5] %}
+            <li><a href="/visits/{{ v.visit_id }}"><span class="visit-date">{{ v.sample_date|fdate }}</span>
+              <span class="visit-tags">{% if v.chemistry %}<span class="tag">Chemistry</span>{% endif %}{% if v.bacteria %}<span class="tag">E. coli</span>{% endif %}{% if v.biology %}<span class="tag">Biology</span>{% endif %}{% if v.habitat %}<span class="tag">Habitat</span>{% endif %}{% if not (v.chemistry or v.bacteria or v.biology or v.habitat) %}<span class="muted">No results yet</span>{% endif %}</span>
+              {% if v.open_notes %}<span class="badge badge-warning">{{ v.open_notes }} open note{{ 's' if v.open_notes > 1 }}</span>{% endif %}</a></li>
+            {% endfor %}
+          </ul>
+          {% else %}<p class="muted">No visits recorded yet.</p>{% endif %}
+        </section>
+        {% if not public_demo_mode %}
+        <section class="panel" aria-labelledby="people-title">
+          <div class="panel-head"><h2 id="people-title">Who samples here</h2>{% if writable %}<a href="/reports/assignments">Assignments</a>{% endif %}</div>
+          {% if hub.people %}
+          <ul class="people-list">{% for p in hub.people %}<li><a href="/volunteers/{{ p.volunteer_id }}">{{ p.name }}</a>{% if p.role %} <span class="muted">· {{ p.role }}</span>{% endif %}</li>{% endfor %}</ul>
+          {% else %}<p class="muted">No volunteers are assigned to this site right now.</p>{% endif %}
+        </section>
+        {% endif %}
+      </div>
     </div>
   </section>
 
+  {# -------------------------------------------------------------- Visits #}
+  <section class="tab-panel" role="tabpanel" id="panel-visits" aria-labelledby="tab-visits">
+    <div class="panel table-panel">
+      <div class="panel-head panel-head-pad">
+        <h2>Visits</h2>
+        {% if hub.years|length > 1 %}
+        <div class="year-filter" role="group" aria-label="Show visits from">
+          <button type="button" class="map-chip is-on" data-year="">All years</button>
+          {% for y in hub.years[:8] %}<button type="button" class="map-chip" data-year="{{ y }}">{{ y }}</button>{% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      {% if hub.visits %}
+      <div class="table-wrap">
+        <table class="data-table data-table-sticky" id="visits-table">
+          <thead><tr><th scope="col">Date</th><th scope="col">Method</th><th scope="col">Results recorded</th><th scope="col">Review</th></tr></thead>
+          <tbody>
+            {% for v in hub.visits %}
+            <tr data-year="{{ v.sample_date.year if v.sample_date else '' }}"{% if loop.index > 50 %} class="is-extra" hidden{% endif %}>
+              <td class="date" data-sort-value="{{ v.sample_date or '' }}"><a class="cell-strong" href="/visits/{{ v.visit_id }}">{{ v.sample_date|fdate }}</a></td>
+              <td>{{ v.method or '—' }}</td>
+              <td>{% if v.chemistry %}<span class="tag">Chemistry</span>{% endif %}{% if v.bacteria %}<span class="tag">E. coli</span>{% endif %}{% if v.biology %}<span class="tag">Biology</span>{% endif %}{% if v.habitat %}<span class="tag">Habitat</span>{% endif %}{% if not (v.chemistry or v.bacteria or v.biology or v.habitat) %}<span class="muted">None yet</span>{% endif %}</td>
+              <td>{% if v.open_notes %}<a class="badge badge-warning" href="/visits/{{ v.visit_id }}#review-notes">{{ v.open_notes }} open note{{ 's' if v.open_notes > 1 }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if hub.visits|length > 50 %}<p class="table-more"><button type="button" class="btn-secondary" id="visits-more">Show all {{ '{:,}'.format(hub.visits|length) }} visits</button></p>{% endif %}
+      {% else %}<p class="muted panel-pad">No visits recorded yet.</p>{% endif %}
+    </div>
+  </section>
+
+  {# ------------------------------------------------------------- Biology #}
+  <section class="tab-panel" role="tabpanel" id="panel-biology" aria-labelledby="tab-biology">
+    <div class="panel table-panel">
+      <div class="panel-head panel-head-pad"><h2>Biology scores</h2><a href="/scores?site_code={{ s.site_code|urlencode }}">Chart these scores</a></div>
+      {% if hub.bugs %}
+      <div class="table-wrap"><table class="data-table">
+        <thead><tr><th scope="col">Date</th><th scope="col" class="num">NJIS</th><th scope="col" class="num">HGMI</th><th scope="col" class="num">CPMI</th></tr></thead>
+        <tbody>{% for b in hub.bugs %}<tr>
+          <td class="date" data-sort-value="{{ b.date }}"><a class="cell-strong" href="/visits/{{ b.visit_id }}">{{ b.date|fdate }}</a></td>
+          <td class="num">{% if b.njis is not none %}{{ '%.1f'|format(b.njis) }}{% if b.njis_rating %} <span class="rating rating-{{ b.njis_rating|lower }}">{{ b.njis_rating }}</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td class="num">{% set hg = b.hgmi_genus if b.hgmi_genus is not none else b.hgmi_family %}{% if hg is not none %}{{ '%.1f'|format(hg) }}{% if b.hgmi_rating %} <span class="rating rating-{{ b.hgmi_rating|lower }}">{{ b.hgmi_rating }}</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td class="num">{% if b.cpmi is not none %}{{ '%.1f'|format(b.cpmi) }}{% if b.cpmi_rating %} <span class="rating rating-{{ b.cpmi_rating|lower }}">{{ b.cpmi_rating }}</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+        </tr>{% endfor %}</tbody>
+      </table></div>
+      <p class="muted export-hint panel-pad">Ratings use the 2026 Assessment Framework bands.</p>
+      {% else %}<p class="muted panel-pad">No macroinvertebrate scores for this site yet.</p>{% endif %}
+    </div>
+  </section>
+
+  {# -------------------------------------------------------------- Report #}
+  <section class="tab-panel tab-panel-report" role="tabpanel" id="panel-report" aria-labelledby="tab-report">
   {% if report %}
   <section class="panel site-report" id="site-report" aria-labelledby="site-report-title">
     <div class="home-panel-head">
@@ -87,194 +234,132 @@
     {% endif %}
   </section>
   {% endif %}
+  </section>
 </div>
+{% endif %}
 {% endblock %}
 {% block scripts %}
 <script>
-(function() {
-  var code = document.getElementById('site-profile').getAttribute('data-site-code');
-  var header = document.getElementById('site-header-block');
-  var errEl = document.getElementById('site-error');
-  var snapshot = document.getElementById('site-snapshot');
-  var locationPanel = document.getElementById('site-location');
-  var locationBody = document.getElementById('site-location-body');
-  var actionsPanel = document.getElementById('site-actions');
-  var actionsBody = document.getElementById('site-actions-body');
-  var recentPanel = document.getElementById('site-recent');
-  var recentEmpty = document.getElementById('site-recent-empty');
-  var recentWrap = document.getElementById('site-recent-wrap');
-  var recentTable = document.getElementById('recent-table');
-  var P = window.StreamWatchParams;
+(function () {
+  var root = document.getElementById('site-profile');
+  if (!root) return;
+  var code = root.getAttribute('data-site-code');
 
-  function esc(s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
-  function fmtNum(n) {
-    if (n == null || n === '') return '—';
-    var x = Number(n);
-    if (!isFinite(x)) return '—';
-    return x.toLocaleString('en-US');
-  }
-  function fmtVal(n) {
-    if (n == null || n === '') return '—';
-    var x = Number(n);
-    if (!isFinite(x)) return '—';
-    return (Math.abs(x) >= 100 ? x.toFixed(0) : x.toFixed(1)).replace(/\.0$/, '');
-  }
-  function fmtDate(iso) {
-    if (!iso) return '—';
-    var m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (!m) return String(iso);
-    var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    return months[parseInt(m[2], 10) - 1] + ' ' + parseInt(m[3], 10) + ', ' + m[1];
-  }
-
-  var RECENT_COLS = [
-    'sample_date', 'water_temp_c', 'dissolved_oxygen_ppm', 'nitrate_ug_l',
-    'phosphate_mg_l', 'ph', 'turbidity_ntu', 'chloride_mg_l', 'e_coli_mpn_100ml'
-  ];
-
-  fetch('/api/site/' + encodeURIComponent(code))
-    .then(function(r) {
-      if (r.status === 404) throw new Error('Site not found');
-      if (!r.ok) throw new Error('Could not load site');
-      return r.json();
-    })
-    .then(function(site) {
-      document.title = 'StreamWatch – ' + site.site_code;
-
-      var statusBadge = site.is_active
-        ? '<span class="badge badge-success">Active</span>'
-        : '<span class="badge badge-warning">Inactive</span>';
-      var typeLine = site.site_type ? '<span class="site-meta-item">' + esc(site.site_type) + '</span>' : '';
-
-      header.innerHTML =
-        '<h1>' + esc(site.site_code) + '</h1>' +
-        '<p class="page-subtitle">' + esc(site.waterbody_name || 'Waterbody not recorded') + '</p>' +
-        '<p class="site-kicker">StreamWatch monitoring location</p>' +
-        '<div class="site-meta-row">' + statusBadge + typeLine + '</div>' +
-        (site.description ? '<p class="site-desc">' + esc(site.description) + '</p>' : '');
-
-      snapshot.hidden = false;
-      snapshot.innerHTML =
-        '<div class="snapshot-grid">' +
-          '<div><span class="metric-label">Latest sample</span><span class="snapshot-value">' + esc(fmtDate(site.last_sample_date)) + '</span></div>' +
-          '<div><span class="metric-label">Sampling visits</span><span class="snapshot-value">' + esc(fmtNum(site.visit_count)) + '</span></div>' +
-        '</div>';
-
-      locationPanel.hidden = false;
-      var hasCoords = site.latitude != null && site.longitude != null &&
-        isFinite(Number(site.latitude)) && isFinite(Number(site.longitude));
-      var locHtml = '';
-      if (hasCoords) {
-        locHtml += '<p class="site-coords"><span class="metric-label">Coordinates</span> ' +
-          esc(Number(site.latitude).toFixed(5)) + ', ' + esc(Number(site.longitude).toFixed(5)) + '</p>';
-        locHtml += '<div id="site-mini-map" class="site-mini-map" role="img" aria-label="Map showing site location"></div>';
-      } else {
-        locHtml += '<p class="muted">Coordinates are not available for this site.</p>';
-      }
-      var muni = (site.municipalities || []).filter(Boolean);
-      var subws = (site.subwatersheds || []).filter(Boolean);
-      if (muni.length) {
-        locHtml += '<p class="site-meta-item" style="display:block;margin-top:0.65rem;"><span class="metric-label">Municipality</span> ' +
-          esc(muni.join(', ')) + '</p>';
-      }
-      if (subws.length) {
-        locHtml += '<p class="site-meta-item" style="display:block;margin-top:0.35rem;"><span class="metric-label">Subwatershed</span> ' +
-          esc(subws.join(', ')) + '</p>';
-      }
-      if (site.property_type) {
-        locHtml += '<p class="site-meta-item" style="display:block;margin-top:0.35rem;"><span class="metric-label">Property type</span> ' +
-          esc(site.property_type) + '</p>';
-      }
-      if (site.habitat_type) {
-        locHtml += '<p class="site-meta-item" style="display:block;margin-top:0.35rem;"><span class="metric-label">Habitat type</span> ' +
-          esc(site.habitat_type) + '</p>';
-      }
-      if (site.notes) {
-        locHtml += '<p class="site-desc" style="margin-top:0.65rem;">' + esc(site.notes) + '</p>';
-      }
-      locHtml += '<p class="site-map-links"><a href="/map">View on monitoring map</a></p>';
-      locationBody.innerHTML = locHtml;
-
-      if (hasCoords && typeof L !== 'undefined') {
-        var map = L.map('site-mini-map', { scrollWheelZoom: false, zoomControl: true })
-          .setView([Number(site.latitude), Number(site.longitude)], 12);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 19
-        }).addTo(map);
-        L.marker([Number(site.latitude), Number(site.longitude)]).addTo(map)
-          .bindPopup(esc(site.site_code));
-        setTimeout(function() { map.invalidateSize(); }, 100);
-      }
-
-      actionsPanel.hidden = false;
-      var readOnly = document.body.dataset.readOnly === 'true';
-      var writeActions = readOnly ? '' :
-        '<a class="btn-secondary" href="/visits/new?site=' + encodeURIComponent(site.site_code) + '">Add visit</a>' +
-        '<a class="btn-secondary" href="/site/' + encodeURIComponent(site.site_code) + '/edit">Edit site</a>';
-      actionsBody.innerHTML =
-        '<a class="btn-primary" href="/explore?site_code=' + encodeURIComponent(site.site_code) + '">Explore trends</a>' +
-        writeActions +
-        '<a class="btn-secondary" href="/scores?site_code=' + encodeURIComponent(site.site_code) + '">View biology scores</a>' +
-        '<a class="btn-secondary" href="/export?site_code=' + encodeURIComponent(site.site_code) + '">Export site data</a>' +
-        (document.getElementById('site-report') ? '<button type="button" class="btn-secondary" onclick="window.print()">Print site report</button>' : '');
-
-      recentPanel.hidden = false;
-      document.getElementById('site-explore-link').href = '/explore?site_code=' + encodeURIComponent(site.site_code);
-      var recent = site.recent_results || [];
-      if (!recent.length) {
-        recentEmpty.hidden = false;
-        return;
-      }
-      recentWrap.hidden = false;
-      var thead = '<tr>' + RECENT_COLS.map(function(c) {
-        if (c === 'sample_date') return '<th scope="col">Date</th>';
-        var m = P.meta(c);
-        return '<th scope="col">' + esc(m.label) + (m.unit ? '<span class="th-unit"> (' + esc(m.unit) + ')</span>' : '') + '</th>';
-      }).join('') + '</tr>';
-      recentTable.querySelector('thead').innerHTML = thead;
-      var tbody = recentTable.querySelector('tbody');
-      tbody.innerHTML = recent.map(function(r) {
-        var visitId = r.visit_id;
-        var dateLabel = fmtDate(r.sample_date);
-        if (visitId == null || visitId === '') {
-          return '<tr>' + RECENT_COLS.map(function(c) {
-            if (c === 'sample_date') return '<td class="date">' + esc(dateLabel) + '</td>';
-            return '<td class="num">' + esc(fmtVal(r[c])) + '</td>';
-          }).join('') + '</tr>';
-        }
-        var href = '/visits/' + encodeURIComponent(visitId);
-        return '<tr class="row-link" tabindex="0" data-href="' + href + '" role="link" aria-label="Open visit ' + esc(dateLabel) + '">' +
-          RECENT_COLS.map(function(c) {
-            if (c === 'sample_date') {
-              return '<td class="date"><a class="cell-strong" href="' + href + '">' + esc(dateLabel) + '</a></td>';
-            }
-            return '<td class="num">' + esc(fmtVal(r[c])) + '</td>';
-          }).join('') + '</tr>';
-      }).join('');
-
-      function goVisit(tr) {
-        if (tr && tr.getAttribute('data-href')) window.location.href = tr.getAttribute('data-href');
-      }
-      tbody.onclick = function(e) {
-        if (e.target.closest('a')) return;
-        goVisit(e.target.closest('tr.row-link'));
-      };
-      tbody.onkeydown = function(e) {
-        if (e.key !== 'Enter' && e.key !== ' ') return;
-        var tr = e.target.closest('tr.row-link');
-        if (!tr) return;
-        e.preventDefault();
-        goVisit(tr);
-      };
-    })
-    .catch(function(e) {
-      header.innerHTML = '';
-      errEl.style.display = 'block';
-      errEl.textContent = e.message || 'Something went wrong. Please try again.';
+  /* ---- tabs (#visits, #biology, #report deep-link) ---- */
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+  var panels = Array.prototype.slice.call(document.querySelectorAll('.tab-panel'));
+  function show(name, push) {
+    if (!document.getElementById('panel-' + name)) name = 'overview';
+    tabs.forEach(function (t) {
+      var on = t.dataset.tab === name;
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.tabIndex = on ? 0 : -1;
     });
+    panels.forEach(function (p) { p.hidden = p.id !== 'panel-' + name; });
+    if (push) history.replaceState(null, '', name === 'overview' ? location.pathname + location.search : '#' + name);
+    if (name === 'overview' && window._siteMap) setTimeout(function () { window._siteMap.invalidateSize(); }, 50);
+  }
+  tabs.forEach(function (t, i) {
+    t.addEventListener('click', function () { show(t.dataset.tab, true); });
+    t.addEventListener('keydown', function (e) {
+      var j = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : null;
+      if (j === null) return;
+      e.preventDefault();
+      var next = tabs[(j + tabs.length) % tabs.length];
+      next.focus(); show(next.dataset.tab, true);
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-goto]'), function (a) {
+    a.addEventListener('click', function (e) { e.preventDefault(); show(a.dataset.goto, true); window.scrollTo({ top: 0 }); });
+  });
+  show((location.hash || '').replace('#', '') || 'overview', false);
+  window.addEventListener('hashchange', function () { show(location.hash.replace('#', ''), false); });
+  // Printing always prints the report.
+  window.addEventListener('beforeprint', function () { document.body.classList.add('printing-report'); });
+  window.addEventListener('afterprint', function () { document.body.classList.remove('printing-report'); });
+
+  /* ---- mini map ---- */
+  var mapEl = document.getElementById('site-mini-map');
+  if (mapEl && typeof L !== 'undefined') {
+    var ll = [Number(mapEl.dataset.lat), Number(mapEl.dataset.lng)];
+    var map = L.map(mapEl, { scrollWheelZoom: false }).setView(ll, 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 19
+    }).addTo(map);
+    L.circleMarker(ll, { radius: 8, weight: 2, color: '#fff', fillColor: '#38731a', fillOpacity: 1 }).addTo(map);
+    window._siteMap = map;
+  }
+
+  /* ---- visits: year filter and show all ---- */
+  var vt = document.getElementById('visits-table');
+  var more = document.getElementById('visits-more');
+  var year = '';
+  var expanded = false;
+  function applyVisits() {
+    if (!vt) return;
+    var shown = 0;
+    Array.prototype.forEach.call(vt.tBodies[0].rows, function (tr) {
+      var match = !year || tr.dataset.year === year;
+      var visible = match && (expanded || year || shown < 50);
+      tr.hidden = !visible;
+      if (visible) shown++;
+    });
+    if (more) more.hidden = expanded || !!year;
+  }
+  if (more) more.addEventListener('click', function () { expanded = true; applyVisits(); });
+  Array.prototype.forEach.call(document.querySelectorAll('.year-filter .map-chip'), function (chip, _, all) {
+    chip.addEventListener('click', function () {
+      year = chip.dataset.year;
+      Array.prototype.forEach.call(document.querySelectorAll('.year-filter .map-chip'), function (c) { c.classList.toggle('is-on', c === chip); });
+      applyVisits();
+    });
+  });
+
+  /* ---- parameter tiles -> chart ---- */
+  var dataEl = document.getElementById('param-data');
+  if (!dataEl) return;
+  var params = JSON.parse(dataEl.textContent || '[]');
+  var box = document.getElementById('param-chart');
+  var chart = null;
+  var current = null;
+  function fmt(d) { return window.SW ? SW.fmtDate(d) : d; }  // app.js loads after this script
+  function close() {
+    box.hidden = true; current = null;
+    Array.prototype.forEach.call(document.querySelectorAll('.param-tile'), function (t) { t.classList.remove('is-open'); t.setAttribute('aria-expanded', 'false'); });
+  }
+  document.getElementById('param-chart-close').addEventListener('click', close);
+  Array.prototype.forEach.call(document.querySelectorAll('.param-tile'), function (tile) {
+    tile.addEventListener('click', function () {
+      var key = tile.dataset.param;
+      if (current === key) { close(); return; }
+      var p = params.find(function (x) { return x.key === key; });
+      if (!p) return;
+      current = key;
+      Array.prototype.forEach.call(document.querySelectorAll('.param-tile'), function (t) {
+        var on = t === tile; t.classList.toggle('is-open', on); t.setAttribute('aria-expanded', on ? 'true' : 'false');
+      });
+      box.hidden = false;
+      document.getElementById('param-chart-title').textContent = p.label + (p.unit ? ' (' + p.unit + ')' : '');
+      document.getElementById('param-chart-meta').textContent = p.series.length.toLocaleString('en-US') + ' results, ' +
+        fmt(p.series[0][0]) + ' to ' + fmt(p.series[p.series.length - 1][0]) + (p.standard != null ? ' · standard ' + p.standard + ' ' + p.unit : '');
+      document.getElementById('param-chart-open').href = '/explore?site_code=' + encodeURIComponent(code) + '&parameter=' + encodeURIComponent(key);
+      if (typeof Chart === 'undefined') return;
+      var labels = p.series.map(function (r) { return fmt(r[0]); });
+      var sets = [{ label: p.label, data: p.series.map(function (r) { return r[1]; }), borderColor: '#2f6fa8', backgroundColor: 'rgba(47,111,168,0.08)',
+        fill: true, tension: 0.15, borderWidth: 1.8, pointRadius: p.series.length > 120 ? 0 : 2, pointHoverRadius: 4 }];
+      if (p.standard != null) sets.push({ label: 'Standard (' + p.standard + ')', data: labels.map(function () { return p.standard; }),
+        borderColor: '#b42318', borderDash: [5, 4], borderWidth: 1.2, pointRadius: 0, fill: false });
+      if (chart) chart.destroy();
+      chart = new Chart(document.getElementById('param-chart-canvas'), {
+        type: 'line', data: { labels: labels, datasets: sets },
+        options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { display: p.standard != null, position: 'bottom', labels: { boxWidth: 12 } } },
+          scales: { x: { ticks: { maxTicksLimit: 8, maxRotation: 0, color: '#5b6560' }, grid: { display: false } },
+                    y: { ticks: { color: '#5b6560' }, grid: { color: 'rgba(0,0,0,0.06)' }, title: { display: !!p.unit, text: p.unit } } } }
+      });
+      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  });
 })();
 </script>
 {% endblock %}

@@ -8,104 +8,58 @@
   {% elif error %}
   <div class="alert alert-error" role="alert">{{ error }}</div>
   {% elif visit %}
+  {% set nav = context.nav if context else none %}
+  {% set med = context.medians if context else {} %}
+  {% set std = context.standards if context else {} %}
+  {% set habitat_entry_ok = visit.habitat_type in ('High Gradient', 'Low Gradient') %}
   <nav class="breadcrumb" aria-label="Breadcrumb">
-    <a href="/sites">Sites</a>
-    <span class="breadcrumb-sep" aria-hidden="true">/</span>
-    <a href="/site/{{ visit.site_code }}">{{ visit.site_code }}</a>
-    <span class="breadcrumb-sep" aria-hidden="true">/</span>
-    <span aria-current="page">Visit {{ visit.sample_date|fdate }}</span>
+    <a href="/sites">Sites</a> <span class="breadcrumb-sep" aria-hidden="true">/</span>
+    <a href="/site/{{ visit.site_code|urlencode }}">{{ visit.site_code }}</a> <span class="breadcrumb-sep" aria-hidden="true">/</span>
+    <a href="/site/{{ visit.site_code|urlencode }}#visits">Visits</a> <span class="breadcrumb-sep" aria-hidden="true">/</span>
+    <span aria-current="page">{{ visit.sample_date|fdate }}</span>
   </nav>
 
-  {% if notice %}
-  <div class="alert alert-warning" role="status">{{ notice }}</div>
-  {% endif %}
+  {% if notice %}<div class="alert alert-warning" role="status">{{ notice }}</div>{% endif %}
 
-  <header class="site-header-block">
-    <h1>Visit · {{ visit.site_code }}</h1>
-    <p class="page-subtitle">{{ visit.waterbody_name or 'Waterbody not recorded' }}</p>
-    <p class="site-kicker">Sampling visit workspace</p>
-    <div class="site-meta-row">
-      <span class="badge badge-success">{{ visit.sample_date|fdate }}</span>
-      {% if visit.method_name %}<span class="site-meta-item">{{ visit.method_name }}</span>{% endif %}
-      {% if visit.sample_code %}<span class="site-meta-item">{{ visit.sample_code }}</span>{% endif %}
+  <header class="hub-header">
+    <div class="hub-title">
+      <p class="record-eyebrow">Visit to <a href="/site/{{ visit.site_code|urlencode }}">{{ visit.site_code }}</a>{% if nav and nav.total %} · {{ nav.position }} of {{ '{:,}'.format(nav.total) }}{% endif %}</p>
+      <h1>{{ visit.sample_date|fdate }}{% if visit.sample_time %} <span class="hub-time">{{ visit.sample_time }}</span>{% endif %}</h1>
+      <p class="hub-subtitle">{{ visit.waterbody_name or 'No stream or lake on file' }}{% if visit.method_name %} · {{ visit.method_name }}{% endif %}</p>
+    </div>
+    <div class="hub-actions no-print" role="toolbar" aria-label="Visit actions">
+      {% if nav %}
+      <span class="pager">
+        {% if nav.prev %}<a class="btn-secondary pager-btn" href="/visits/{{ nav.prev.visit_id }}" title="Previous visit ({{ nav.prev.sample_date|fdate }})" aria-label="Previous visit, {{ nav.prev.sample_date|fdate }}">‹</a>{% else %}<span class="btn-secondary pager-btn is-disabled" aria-hidden="true">‹</span>{% endif %}
+        {% if nav.next %}<a class="btn-secondary pager-btn" href="/visits/{{ nav.next.visit_id }}" title="Next visit ({{ nav.next.sample_date|fdate }})" aria-label="Next visit, {{ nav.next.sample_date|fdate }}">›</a>{% else %}<span class="btn-secondary pager-btn is-disabled" aria-hidden="true">›</span>{% endif %}
+      </span>
+      {% endif %}
+      {% if not read_only_mode %}
+      <details class="menu-button">
+        <summary class="btn-primary">+ Add result</summary>
+        <div class="menu-list" role="menu">
+          <a role="menuitem" href="/visits/{{ visit.visit_id }}/chemistry/new">Chemistry</a>
+          <a role="menuitem" href="/visits/{{ visit.visit_id }}/bacteria/new">E. coli / bacteria</a>
+          <a role="menuitem" href="/visits/{{ visit.visit_id }}/macro">Macroinvertebrate counts</a>
+          {% if habitat_entry_ok %}<a role="menuitem" href="/visits/{{ visit.visit_id }}/habitat/new">Habitat assessment</a>
+          {% else %}<a role="menuitem" href="/visits/{{ visit.visit_id }}/habitat/new" class="muted">Habitat (needs a site habitat type)</a>{% endif %}
+        </div>
+      </details>
+      <a class="btn-secondary" href="/visits/{{ visit.visit_id }}/edit">Edit visit</a>
+      {% endif %}
+      <a class="btn-secondary" href="/explore?site_code={{ visit.site_code|urlencode }}">Charts</a>
     </div>
   </header>
 
-  <div class="site-detail-grid">
-    <section class="panel" aria-labelledby="visit-profile-title">
-      <h2 class="home-panel-title" id="visit-profile-title">Visit details</h2>
-      <dl class="visit-dl">
-        <div>
-          <dt>Site</dt>
-          <dd><a href="/site/{{ visit.site_code }}">{{ visit.site_code }}</a></dd>
-        </div>
-        {% if visit.waterbody_name %}
-        <div>
-          <dt>Waterbody</dt>
-          <dd>{{ visit.waterbody_name }}</dd>
-        </div>
-        {% endif %}
-        <div>
-          <dt>Sample date</dt>
-          <dd>{{ visit.sample_date|fdate }}</dd>
-        </div>
-        {% if visit.sample_time %}
-        <div>
-          <dt>Sample time</dt>
-          <dd>{{ visit.sample_time }}</dd>
-        </div>
-        {% endif %}
-        {% if visit.sample_code %}
-        <div>
-          <dt>Sample code</dt>
-          <dd>{{ visit.sample_code }}</dd>
-        </div>
-        {% endif %}
-        {% if visit.method_name %}
-        <div>
-          <dt>Method / program</dt>
-          <dd>{{ visit.method_name }}</dd>
-        </div>
-        {% endif %}
-        {% if visit.equipment_code %}
-        <div>
-          <dt>Equipment</dt>
-          <dd>{{ visit.equipment_code }}</dd>
-        </div>
-        {% endif %}
-        <div>
-          <dt>Site habitat type</dt>
-          <dd>{{ visit.habitat_type or 'Not recorded' }}</dd>
-        </div>
-        {% if visit.notes %}
-        <div class="visit-dl-full">
-          <dt>Notes</dt>
-          <dd>{{ visit.notes }}</dd>
-        </div>
-        {% endif %}
-      </dl>
-    </section>
+  <dl class="hub-facts hub-facts-visit">
+    <div><dt>Site</dt><dd><a href="/site/{{ visit.site_code|urlencode }}">{{ visit.site_code }}</a></dd></div>
+    <div><dt>Method</dt><dd>{{ visit.method_name or '—' }}</dd></div>
+    <div><dt>Meter</dt><dd>{% if visit.equipment_code and not public_demo_mode %}<a href="/equipment/{{ visit.equipment_code|urlencode }}">{{ visit.equipment_code }}</a>{% else %}{{ visit.equipment_code or '—' }}{% endif %}</dd></div>
+    <div><dt>Sample code</dt><dd>{{ visit.sample_code or '—' }}</dd></div>
+  </dl>
+  {% if visit.notes %}<div class="panel visit-notes-box"><strong>Field notes</strong><p>{{ visit.notes }}</p></div>{% endif %}
 
-    {% set habitat_entry_ok = visit.habitat_type in ('High Gradient', 'Low Gradient') %}
-    <section class="panel" aria-labelledby="visit-actions-title">
-      <h2 class="home-panel-title" id="visit-actions-title">Actions</h2>
-      <div class="site-actions">
-        {% if not read_only_mode %}
-        <a class="btn-secondary" href="/visits/{{ visit.visit_id }}/edit">Edit visit</a>
-        <a class="btn-primary" href="/visits/{{ visit.visit_id }}/chemistry/new">Add chemistry result</a>
-        <a class="btn-secondary" href="/visits/{{ visit.visit_id }}/bacteria/new">Add bacteria result</a>
-        {% if habitat_entry_ok %}
-        <a class="btn-secondary" href="/visits/{{ visit.visit_id }}/habitat/new">Add habitat assessment</a>
-        {% else %}
-        <a class="btn-secondary" href="/visits/{{ visit.visit_id }}/habitat/new">Why habitat entry is unavailable</a>
-        {% endif %}
-        {% endif %}
-        <a class="btn-secondary" href="/visits/{{ visit.visit_id }}/macro">Macroinvertebrates</a>
-        <a class="btn-secondary" href="/explore?site_code={{ visit.site_code }}">Explore trends</a>
-      </div>
-    </section>
-  </div>
-
+  {% if chemistry %}
   <section class="panel site-recent" aria-labelledby="visit-chem-title">
     <div class="home-panel-head">
       <h2 class="home-panel-title" id="visit-chem-title">Chemistry results</h2>
@@ -121,7 +75,7 @@
       <article class="result-package" id="chemical-{{ c.chemical_id }}">
         <div class="result-package-head">
           <div>
-            <strong>Package {{ loop.index }}</strong>
+            <strong>{% if chemistry|length > 1 %}Chemistry package {{ loop.index }}{% else %}Chemistry{% endif %}</strong>
             {% if c.method_name %}<span class="site-meta-item">{{ c.method_name }}</span>{% endif %}
             {% if c.data_condition %}<span class="badge">{{ c.data_condition }}</span>{% endif %}
           </div>
@@ -130,11 +84,17 @@
           {% endif %}
         </div>
         {% if c.measured %}
-        <ul class="result-measure-list">
+        <div class="result-grid">
           {% for m in c.measured %}
-          <li><span class="metric-label">{{ m.label }}</span> <span class="num">{{ m.value }}</span></li>
+          {% set v = m.value|string|replace(',', '')|float(none) %}
+          {% set limit = std.get(m.key) %}
+          <div class="result-cell{% if limit is not none and v is not none and v > limit %} is-over{% endif %}">
+            <span class="result-label">{{ m.label }}</span>
+            <span class="result-value">{{ m.value }}</span>
+            <span class="result-context">{% if limit is not none and v is not none and v > limit %}<span class="chip chip-danger">Over {{ limit }}</span>{% elif med.get(m.key) %}Site median {{ med.get(m.key) }}{% endif %}</span>
+          </div>
           {% endfor %}
-        </ul>
+        </div>
         {% else %}
         <p class="muted">No measured values stored on this package.</p>
         {% endif %}
@@ -146,10 +106,12 @@
     </div>
     {% endif %}
   </section>
+  {% endif %}
 
+  {% if bacteria %}
   <section class="panel site-recent" aria-labelledby="visit-bact-title">
     <div class="home-panel-head">
-      <h2 class="home-panel-title" id="visit-bact-title">Bacteria results</h2>
+      <h2 class="home-panel-title" id="visit-bact-title">E. coli and bacteria</h2>
       {% if not read_only_mode %}
       <a class="home-panel-action" href="/visits/{{ visit.visit_id }}/bacteria/new">Add bacteria result</a>
       {% endif %}
@@ -171,7 +133,8 @@
         </div>
         <ul class="result-measure-list">
           {% if b.e_coli_mpn_100ml is not none %}
-          <li><span class="metric-label">E. coli (MPN/100mL)</span> <span class="num">{{ b.e_coli_mpn_100ml }}</span></li>
+          <li><span class="metric-label">E. coli (MPN/100mL)</span> <span class="num">{{ b.e_coli_mpn_100ml }}</span>
+            {% if std.get('e_coli_mpn_100ml') is not none and b.e_coli_mpn_100ml > std.get('e_coli_mpn_100ml') %}<span class="chip chip-danger">Over {{ std.get('e_coli_mpn_100ml') }}</span>{% elif med.get('e_coli_mpn_100ml') %}<span class="muted">· site median {{ med.get('e_coli_mpn_100ml') }}</span>{% endif %}</li>
           {% endif %}
           {% if b.total_coliform_mpn is not none %}
           <li><span class="metric-label">Total coliform (MPN/100mL)</span> <span class="num">{{ b.total_coliform_mpn }}</span></li>
@@ -191,7 +154,9 @@
     </div>
     {% endif %}
   </section>
+  {% endif %}
 
+  {% if habitats %}
   <section class="panel site-recent" aria-labelledby="visit-hab-title">
     <div class="home-panel-head">
       <h2 class="home-panel-title" id="visit-hab-title">Habitat assessments</h2>
@@ -243,7 +208,11 @@
     </div>
     {% endif %}
   </section>
+  {% endif %}
 
+  {% set sc0 = macro_summary.scores if macro_summary else none %}
+  {% set has_macro = sc0 or (macro_summary and macro_summary.has_counts) %}
+  {% if has_macro %}
   <section class="panel site-recent" aria-labelledby="visit-macro-title">
     <div class="home-panel-head">
       <h2 class="home-panel-title" id="visit-macro-title">Macroinvertebrates</h2>
@@ -309,6 +278,21 @@
     </p>
     {% endif %}
   </section>
+  {% endif %}
+  {% set missing = [] %}
+  {% if not chemistry %}{% set _ = missing.append(('Chemistry', '/visits/' ~ visit.visit_id ~ '/chemistry/new', none)) %}{% endif %}
+  {% if not bacteria %}{% set _ = missing.append(('E. coli', '/visits/' ~ visit.visit_id ~ '/bacteria/new', none)) %}{% endif %}
+  {% if not habitats %}{% set _ = missing.append(('Habitat', '/visits/' ~ visit.visit_id ~ '/habitat/new', none if habitat_entry_ok else 'needs a site habitat type')) %}{% endif %}
+  {% if not has_macro %}{% set _ = missing.append(('Macroinvertebrates', '/visits/' ~ visit.visit_id ~ '/macro', none)) %}{% endif %}
+  {% if missing %}
+  <div class="panel not-recorded">
+    <span class="muted">Not recorded on this visit:</span>
+    {% for label, href, why in missing %}
+      {% if read_only_mode %}<span class="tag">{{ label }}</span>
+      {% else %}<a class="tag tag-link" href="{{ href }}" title="Add {{ label|lower }}{% if why %} ({{ why }}){% endif %}">+ {{ label }}</a>{% endif %}
+    {% endfor %}
+  </div>
+  {% endif %}
 
   {% if review_notes is not none and not public_demo_mode %}
   <section class="panel review-notes" id="review-notes" aria-labelledby="visit-notes-title">
