@@ -1,6 +1,6 @@
 """
-Data browser: a friendly, read-only view of every StreamWatch table and how the
-tables connect.
+Data browser: a friendly view of every StreamWatch table and how the tables
+connect. Viewing is read-only; editing goes through record_editor.py.
 
   /data                 overview: relationship map + tables grouped by topic
   /data/<table>         the table's actual rows: search, sort, filter by site,
@@ -8,7 +8,8 @@ tables connect.
   /data/<table>.csv     the same rows (current filters) as CSV
 
 Safety
-  - Every connection is set read-only; nothing here can change data.
+  - Every connection here is set read-only. Edit / Add / Delete links lead to
+    record_editor.py, which writes through the edit-history trigger.
   - Only tables in CATALOG are reachable, and only real column names (read from
     information_schema) ever appear in SQL; values are always bound parameters.
   - Volunteer contact details (email, phone, address) are never shown here.
@@ -117,6 +118,9 @@ CATALOG = {
     "result_flag": dict(group="quality", label="Automated flags", row="One automated check that flagged a result (e.g. nitrate over 10 mg/L).",
                         sort="-result_flag_id"),
     "flag_type": dict(group="quality", label="Flag types", row="One kind of automated flag.", sort="code"),
+    "data_change": dict(group="quality", label="Edit history", sort="-change_id", readonly=True,
+                        row="One change to one record: added, edited or deleted, when, by whom and from where.",
+                        about="Recorded automatically for every table, whether the change came from the app, a script or the Neon console. Volunteer contact details show as “hidden”."),
     # Lookups
     "lst_method": dict(group="lookups", label="Methods / programs", row="One method or program (CAT: Hanna, BACT, BAT, …).", sort="name"),
     "lst_role": dict(group="lookups", label="Volunteer roles", row="One role."),
@@ -249,17 +253,28 @@ class Schema:
         self.columns: dict[str, list[tuple[str, str]]] = {}
         self.pk: dict[str, str] = {}
         self.fks: dict[str, dict[str, str]] = {}  # table -> {column: parent table}
+        self.pk_cols: dict[str, list[str]] = {}    # table -> key column(s), composite keys included
+        self.details: dict[str, dict[str, dict]] = {}  # table -> column -> nullable/default/udt/max_length
 
     def load(self, cur):
         if time.time() - self.loaded_at < self.TTL and self.columns:
             return self
         cur.execute(
-            """SELECT table_name, column_name, data_type FROM information_schema.columns
+            """SELECT table_name, column_name, data_type, is_nullable = 'YES', column_default, udt_name,
+                      character_maximum_length FROM information_schema.columns
                WHERE table_schema = 'public' ORDER BY table_name, ordinal_position"""
         )
         cols: dict[str, list[tuple[str, str]]] = {}
-        for t, c, dt in cur.fetchall():
+        details: dict[str, dict[str, dict]] = {}
+        for t, c, dt, nullable, default, udt, maxlen in cur.fetchall():
             cols.setdefault(t, []).append((c, dt))
+            details.setdefault(t, {})[c] = dict(type=dt, nullable=nullable, default=default, udt=udt, max_length=maxlen)
+        cur.execute(
+            """SELECT c.conrelid::regclass::text, array_agg(a.attname::text ORDER BY array_position(c.conkey, a.attnum))
+               FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+               WHERE c.contype = 'p' AND c.connamespace = 'public'::regnamespace GROUP BY 1"""
+        )
+        pk_cols = {t: list(c) for t, c in cur.fetchall()}
         cur.execute(
             """SELECT c.conrelid::regclass::text, a.attname FROM pg_constraint c
                JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
@@ -274,7 +289,8 @@ class Schema:
         fks: dict[str, dict[str, str]] = {}
         for t, c, parent in cur.fetchall():
             fks.setdefault(t, {})[c] = parent
-        self.columns, self.pk, self.fks, self.loaded_at = cols, pk, fks, time.time()
+        self.columns, self.pk, self.fks, self.pk_cols, self.details = cols, pk, fks, pk_cols, details
+        self.loaded_at = time.time()
         return self
 
     def visible_columns(self, table: str) -> list[str]:
@@ -355,8 +371,14 @@ def register(app, get_db):
                           if CATALOG[t]["group"] == key and t in SCHEMA.columns]
                 groups.append(dict(key=key, title=title, blurb=blurb, tables=tables))
             n_links = sum(1 for t, f in SCHEMA.fks.items() if t in CATALOG for p in f.values() if p in CATALOG)
+            try:
+                from dashboard.capacity import usage
+                capacity = usage(cur)
+            except Exception:
+                capacity = None  # the panel is optional
             return render_template("data_browser.html", error=None, groups=groups, counts=counts,
-                                   n_tables=len(counts), n_links=n_links, rel_map=map_layout(counts))
+                                   n_tables=len(counts), n_links=n_links, rel_map=map_layout(counts),
+                                   capacity=capacity)
         finally:
             conn.close()
 
@@ -410,6 +432,11 @@ def register(app, get_db):
             rows=rows, total=total, meta=meta, pk=pk, page=page, pages=pages, sort_col=sort_col,
             descending=descending, filters=filters, q=q, base_args=base_args, fmt=format_value,
             parents=parents, children=children, referenced_by=referenced_by, catalog=CATALOG,
+            # Rows can be edited when every key column is on screen.
+            key_cols=[] if info.get("readonly") else SCHEMA.pk_cols.get(table, [])
+                     if set(SCHEMA.pk_cols.get(table, [])) <= set(SCHEMA.visible_columns(table)) else [],
+            new_args={k: v for k, v in request.args.items() if k in SCHEMA.fks.get(table, {})},
+            deleted=request.args.get("deleted") == "1",
             parent_pk={p: SCHEMA.pk.get(p, "id") for p in parents},
             site=(request.args.get("site") or "").strip(), can_filter_site=any(
                 c in SCHEMA.visible_columns(table) for c in ("site_code", "site_id", "visit_id")),

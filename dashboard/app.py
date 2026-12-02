@@ -90,6 +90,8 @@ from dashboard.ask_data import register as register_ask_data
 register_ask_data(app, lambda: get_db(), _format_value)
 from dashboard import data_tools
 data_tools.register(app, lambda: get_db())
+from dashboard.record_editor import register as register_record_editor
+register_record_editor(app, lambda: get_db())
 # Restarting without a configured SECRET_KEY invalidates open editing forms safely.
 _method_signer = URLSafeTimedSerializer(os.getenv("SECRET_KEY") or secrets.token_hex(32), salt="method-reference-edit")
 

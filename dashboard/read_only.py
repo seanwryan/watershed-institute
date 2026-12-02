@@ -40,6 +40,9 @@ WRITE_ENDPOINTS = frozenset(
         "data_ask_delete",
         "note_add",
         "note_resolve",
+        "record_edit",
+        "record_new",
+        "record_delete",
     }
 )
 

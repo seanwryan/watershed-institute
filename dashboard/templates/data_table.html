@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% block title %}StreamWatch – {{ info.label }}{% endblock %}
 {% macro page_url(p) -%}{{ url_for('data_table_page', table=table, page=p, **base_args) }}{%- endmacro %}
+{% set can_edit = key_cols and not read_only_mode and not public_demo_mode %}
+{% macro record_url(r) -%}{{ url_for('record_edit', table=table, **dict(key_cols|zip_rows(r))) }}{%- endmacro %}
 {% macro sort_url(col, desc) -%}{% set a = dict(base_args) %}{% set _ = a.update({'sort': ('-' if desc else '') ~ col}) %}{% set _ = a.pop('page', none) %}{{ url_for('data_table_page', table=table, **a) }}{%- endmacro %}
 {% block content %}
 <div class="page-monitoring data-browser">
@@ -42,9 +44,11 @@
       <button type="submit" class="btn-primary">Show rows</button>
       {% if q or site or filters %}<a class="btn-secondary" href="{{ url_for('data_table_page', table=table) }}">Clear</a>{% endif %}
       <a class="btn-secondary" href="{{ csv_url }}">Download CSV</a>
+      {% if can_edit %}<a class="btn-secondary" href="{{ url_for('record_new', table=table, **new_args) }}">+ Add row</a>{% endif %}
     </div>
   </form>
 
+  {% if deleted %}<div class="alert alert-success" role="status">Record deleted. The deletion is in the edit history.</div>{% endif %}
   <section class="panel">
     <div class="home-panel-head">
       <h2 class="home-panel-title">{{ '{:,}'.format(total) }} row{{ '' if total == 1 else 's' }}{% if filters or q %} matching{% endif %}</h2>
@@ -62,7 +66,7 @@
             <a href="{{ sort_url(m.name, is_sorted and not descending) }}" class="db-sort{% if is_sorted %} is-sorted{% endif %}">{{ m.label }}{% if is_sorted %} {{ '▼' if descending else '▲' }}{% endif %}</a>
           </th>
           {% endfor %}
-          {% if info.app or info.related %}<th scope="col">Open</th>{% endif %}
+          {% if info.app or info.related or can_edit %}<th scope="col">Open</th>{% endif %}
         </tr></thead>
         <tbody>
           {% for r in rows %}
@@ -78,8 +82,9 @@
               {%- endif -%}
             </td>
             {% endfor %}
-            {% if info.app or info.related %}
+            {% if info.app or info.related or can_edit %}
             <td class="db-open">
+              {% if can_edit %}<a href="{{ record_url(r) }}">Edit</a>{% endif %}
               {% if info.app %}{% set app_url = info.app.format(**r) %}<a href="{{ app_url }}">App page</a>{% endif %}
               {% if pk %}{% for c, col, label in children %}<a href="{{ url_for('data_table_page', table=c, **{col: r[pk]}) }}">{{ label }}</a>{% endfor %}{% endif %}
             </td>

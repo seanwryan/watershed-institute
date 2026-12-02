@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% set key_desc = key.values()|join(' · ') %}
+{% block title %}StreamWatch – {{ 'Add to ' ~ info.label if mode == 'new' else 'Edit ' ~ info.label ~ ' ' ~ key_desc }}{% endblock %}
+{% block content %}
+<div class="page-monitoring data-browser record-editor">
+  <nav class="breadcrumb" aria-label="Breadcrumb"><a href="{{ url_for('data_browser_page') }}">Data browser</a> <span aria-hidden="true">/</span>
+    <a href="{{ url_for('data_table_page', table=table) }}">{{ info.label }}</a> <span aria-hidden="true">/</span> {{ 'New' if mode == 'new' else key_desc }}</nav>
+  <header class="page-header">
+    <h1>{% if mode == 'new' %}Add to {{ info.label }}{% else %}{{ info.label }} · {{ key_desc }}{% endif %}</h1>
+    <p class="page-subtitle"><strong>Each row:</strong> {{ info.row }}{% if mode == 'edit' %} Changes are saved straight to the database and recorded in the edit history below.{% endif %}</p>
+  </header>
+
+  {% if request.args.get('saved') == '1' %}<div class="alert alert-success" role="status">Saved. The change is in the edit history below.</div>
+  {% elif request.args.get('saved') == '0' %}<div class="alert alert-info" role="status">Nothing changed, so nothing was saved.</div>{% endif %}
+  {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+
+  <form method="post" class="panel record-form">
+    <input type="hidden" name="csrf" value="{{ edit_csrf_token() }}">
+    <div class="record-fields">
+      {% for f in fields %}
+      <div class="record-field{% if f.long %} record-field-wide{% endif %}">
+        <label for="f-{{ f.name }}">{{ f.label }}{% if f.required %} <span class="record-req" aria-hidden="true">*</span>{% endif %}</label>
+        {% if f.kind == 'bool' %}
+          <select id="f-{{ f.name }}" name="{{ f.name }}">
+            <option value="" {% if not f.value %}selected{% endif %}>—</option>
+            <option value="yes" {% if f.value == 'yes' %}selected{% endif %}>Yes</option>
+            <option value="no" {% if f.value == 'no' %}selected{% endif %}>No</option>
+          </select>
+        {% elif f.kind == 'enum' or (f.kind == 'link' and f.choices is not none) %}
+          <select id="f-{{ f.name }}" name="{{ f.name }}" {% if f.required %}required{% endif %}>
+            <option value="">—</option>
+            {% for c in f.choices %}{% set v = c[0] if f.kind == 'link' else c %}{% set lbl = c[1] if f.kind == 'link' else c %}
+            <option value="{{ v }}" {% if v|string == f.value|string %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+          </select>
+        {% elif f.kind == 'link' %}
+          <input id="f-{{ f.name }}" name="{{ f.name }}" type="number" step="1" value="{{ f.value }}" {% if f.required %}required{% endif %}>
+          <span class="muted record-hint">{% if f.current_label %}Now: {{ f.current_label }} · {% endif %}<a href="{{ url_for('data_table_page', table=f.parent) }}" target="_blank" rel="noopener">find an ID</a></span>
+        {% elif f.long %}
+          <textarea id="f-{{ f.name }}" name="{{ f.name }}" rows="3" {% if f.required %}required{% endif %}>{{ f.value }}</textarea>
+        {% else %}
+          <input id="f-{{ f.name }}" name="{{ f.name }}" value="{{ f.value }}" {% if f.required %}required{% endif %}
+            type="{{ {'int': 'number', 'num': 'number', 'date': 'date', 'time': 'time', 'datetime': 'datetime-local'}.get(f.kind, 'text') }}"
+            {% if f.kind == 'int' %}step="1"{% elif f.kind == 'num' %}step="any"{% endif %}>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% if hidden_note %}<p class="muted export-hint">Contact details aren't shown or changed here; edit them on the volunteer's own page.</p>{% endif %}
+    <div class="record-actions">
+      <label class="record-editor-name"><span>Your name <span class="record-req" aria-hidden="true">*</span></span>
+        <input type="text" name="editor" value="{{ editor_name }}" maxlength="80" required autocomplete="name"></label>
+      <button type="submit" class="btn-primary">{{ 'Add record' if mode == 'new' else 'Save changes' }}</button>
+      <a class="btn-secondary" href="{{ url_for('data_table_page', table=table) }}">Cancel</a>
+      {% if mode == 'edit' %}<a class="record-delete-link" href="{{ url_for('record_delete', table=table, **key) }}">Delete this record…</a>{% endif %}
+    </div>
+  </form>
+
+  {% if mode == 'edit' and history is not none %}
+  <details class="panel record-history" {% if history %}open{% endif %}>
+    <summary><h2 class="home-panel-title">Edit history ({{ history|length }}{% if history|length >= 50 %}+{% endif %})</h2></summary>
+    {% if history %}
+    <div class="table-wrap"><table class="data-table">
+      <thead><tr><th scope="col">When</th><th scope="col">Change</th><th scope="col">By</th><th scope="col">From</th></tr></thead>
+      <tbody>{% for h in history %}<tr>
+        <td>{{ h.when }}</td>
+        <td>{% if h.action == 'update' %}{{ h.summary }}{% else %}<span class="badge">{{ h.summary }}</span>{% endif %}</td>
+        <td>{{ h.who }}</td><td class="muted">{{ h.source }}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}
+    <p class="muted">No edits since the edit history started. Earlier loading and cleanup steps are listed in Quality → Data audit.</p>
+    {% endif %}
+  </details>
+  {% endif %}
+</div>
+{% endblock %}

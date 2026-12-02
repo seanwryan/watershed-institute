@@ -34,6 +34,11 @@
       <a class="btn-secondary" href="{{ url_for('qa_review_page', show='open_notes') }}">See open notes</a>
     </article>
     <article class="panel report-card">
+      <h2 class="home-panel-title">Edit history</h2>
+      <p class="muted">Every record added, changed or deleted since the history started: what changed, when, and who made the change.</p>
+      <a class="btn-secondary" href="{{ url_for('data_table_page', table='data_change') }}">Open edit history</a>
+    </article>
+    <article class="panel report-card">
       <h2 class="home-panel-title">Data audit</h2>
       <p class="muted">How the database compares with every source file, what was changed and why, and a trace of any record back to its source row.</p>
       <a class="btn-secondary" href="{{ url_for('data_audit_page') }}">Open audit</a>
