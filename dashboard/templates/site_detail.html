@@ -64,7 +64,7 @@
         <td class="num">{{ '{:,}'.format(s.n) }}</td>
         <td>{{ s.first }}{% if s.last != s.first %}–{{ s.last }}{% endif %}</td>
         <td class="num">{{ '{:,.2f}'.format(s.median|float).rstrip('0').rstrip('.') }}</td>
-        <td class="num">{{ '{:,.2f}'.format(s.latest|float).rstrip('0').rstrip('.') }}</td>
+        <td class="num">{{ '{:,.2f}'.format(s.latest|float).rstrip('0').rstrip('.') }}{% if s.latest_date %}<span class="muted nowrap report-latest-date"> · {{ s.latest_date.strftime('%b %Y') }}</span>{% endif %}</td>
         <td>{% if s.standard is none %}<span class="muted">—</span>
           {% elif s.over %}<a href="{{ url_for('qa_review_page', site_code=site_code, show='over_standard', parameter=s.key) }}">{{ s.over }} of {{ '{:,}'.format(s.n) }}</a> over {{ s.standard }}{% if s.over_recent %} <span class="muted">({{ s.over_recent }} in the last 5 years)</span>{% endif %}
           {% else %}None over {{ s.standard }}{% endif %}</td>
@@ -241,7 +241,7 @@
         var dateLabel = fmtDate(r.sample_date);
         if (visitId == null || visitId === '') {
           return '<tr>' + RECENT_COLS.map(function(c) {
-            if (c === 'sample_date') return '<td>' + esc(dateLabel) + '</td>';
+            if (c === 'sample_date') return '<td class="date">' + esc(dateLabel) + '</td>';
             return '<td class="num">' + esc(fmtVal(r[c])) + '</td>';
           }).join('') + '</tr>';
         }
@@ -249,7 +249,7 @@
         return '<tr class="row-link" tabindex="0" data-href="' + href + '" role="link" aria-label="Open visit ' + esc(dateLabel) + '">' +
           RECENT_COLS.map(function(c) {
             if (c === 'sample_date') {
-              return '<td><a class="cell-strong" href="' + href + '">' + esc(dateLabel) + '</a></td>';
+              return '<td class="date"><a class="cell-strong" href="' + href + '">' + esc(dateLabel) + '</a></td>';
             }
             return '<td class="num">' + esc(fmtVal(r[c])) + '</td>';
           }).join('') + '</tr>';

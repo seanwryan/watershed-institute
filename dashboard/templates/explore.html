@@ -602,6 +602,12 @@
     if (presetSite && siteSelect.querySelector('option[value="' + presetSite + '"]')) {
       siteSelect.value = presetSite;
     }
+    if (!siteSelect.value && !isScatter()) {
+      // Open on a chart, not an empty canvas: start with the most recently sampled site.
+      var latest = sitesList.filter(function(s) { return s.last_sample_date; })
+        .sort(function(a, b) { return b.last_sample_date.localeCompare(a.last_sample_date); })[0];
+      if (latest) siteSelect.value = latest.site_code;
+    }
     dateStart.addEventListener('change', saveToGlobalFilter);
     dateEnd.addEventListener('change', saveToGlobalFilter);
     setStatus('');

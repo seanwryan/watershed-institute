@@ -1,12 +1,13 @@
 {% extends "base.html" %}
 {% set key_desc = key.values()|join(' · ') %}
-{% block title %}StreamWatch – {{ 'Add to ' ~ info.label if mode == 'new' else 'Edit ' ~ info.label ~ ' ' ~ key_desc }}{% endblock %}
+{% block title %}StreamWatch – {{ 'Add to ' ~ info.label if mode == 'new' else 'Edit ' ~ (record_label or (info.label ~ ' ' ~ key_desc)) }}{% endblock %}
 {% block content %}
 <div class="page-monitoring data-browser record-editor">
   <nav class="breadcrumb" aria-label="Breadcrumb"><a href="{{ url_for('data_browser_page') }}">Data browser</a> <span aria-hidden="true">/</span>
-    <a href="{{ url_for('data_table_page', table=table) }}">{{ info.label }}</a> <span aria-hidden="true">/</span> {{ 'New' if mode == 'new' else key_desc }}</nav>
+    <a href="{{ url_for('data_table_page', table=table) }}">{{ info.label }}</a> <span aria-hidden="true">/</span> {{ 'New' if mode == 'new' else (record_label or key_desc) }}</nav>
   <header class="page-header">
-    <h1>{% if mode == 'new' %}Add to {{ info.label }}{% else %}{{ info.label }} · {{ key_desc }}{% endif %}</h1>
+    {% if mode == 'edit' %}<p class="record-eyebrow">{{ info.label }} · record {{ key_desc }}</p>{% endif %}
+    <h1>{% if mode == 'new' %}Add to {{ info.label }}{% else %}{{ record_label or key_desc }}{% endif %}</h1>
     <p class="page-subtitle"><strong>Each row:</strong> {{ info.row }}{% if mode == 'edit' %} Changes are saved straight to the database and recorded in the edit history below.{% endif %}</p>
   </header>
 

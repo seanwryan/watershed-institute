@@ -1,13 +1,26 @@
 {% extends "base.html" %}
 {% block title %}StreamWatch – Map{% endblock %}
 {% block content %}
-<div class="page-monitoring">
+<div class="page-monitoring page-wide map-page">
   <header class="page-header">
     <h1>Monitoring sites map</h1>
-    <p class="page-subtitle">Active StreamWatch locations with usable coordinates. Click a marker to open the site detail page.</p>
+    <p class="page-subtitle">Active StreamWatch locations, colored by when each was last sampled. Pick a site in the list or on the map to open it.</p>
   </header>
-  <div id="map" class="map-panel"></div>
-  <p id="map-legend" class="muted map-legend" aria-live="polite">Loading map…</p>
+  <div class="map-layout">
+    <aside class="map-side" aria-label="Site list">
+      <label class="map-search"><span class="sr-only">Find a site</span>
+        <input type="search" id="map-search" placeholder="Find a site or stream" autocomplete="off"></label>
+      <div class="map-filters" role="group" aria-label="Show sites last sampled">
+        <button type="button" class="map-chip is-on" data-age="">All</button>
+        <button type="button" class="map-chip" data-age="recent"><span class="map-dot age-recent"></span>Past year</button>
+        <button type="button" class="map-chip" data-age="mid"><span class="map-dot age-mid"></span>1–5 years</button>
+        <button type="button" class="map-chip" data-age="old"><span class="map-dot age-old"></span>Older / never</button>
+      </div>
+      <p id="map-legend" class="muted map-legend" aria-live="polite">Loading sites…</p>
+      <ul id="map-list" class="map-list"></ul>
+    </aside>
+    <div id="map" class="map-panel"></div>
+  </div>
 </div>
 {% endblock %}
 {% block head %}
@@ -17,41 +30,97 @@
 {% block scripts %}
 <script>
 (function() {
-  var map = L.map('map').setView([40.2, -74.7], 9);
+  var COLORS = { recent: '#2f7d4f', mid: '#c78a1c', old: '#8a8f98' };
+  var map = L.map('map', { zoomSnap: 0.25 }).setView([40.33, -74.66], 11);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 19 }).addTo(map);
   var legend = document.getElementById('map-legend');
-  fetch('/api/sites')
-    .then(function(r) { return r.json(); })
-    .then(function(sites) {
-      if (!Array.isArray(sites)) throw new Error('sites');
-      var count = 0;
-      var skipped = 0;
-      var bounds = [];
-      sites.forEach(function(s) {
-        if (s.latitude == null || s.longitude == null || s.latitude === '' || s.longitude === '') {
-          skipped++;
-          return;
-        }
-        var lat = Number(s.latitude);
-        var lng = Number(s.longitude);
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-          skipped++;
-          return;
-        }
-        var m = L.marker([lat, lng]).addTo(map);
-        var last = s.last_sample_date ? 'Last sample: ' + s.last_sample_date : '';
-        var visits = s.visit_count != null ? (s.visit_count + ' visits') : '';
-        m.bindPopup('<a href="/site/' + encodeURIComponent(s.site_code) + '">' + s.site_code + (s.waterbody_name ? ' – ' + s.waterbody_name : '') + '</a>' + (last || visits ? '<br><span class="muted">' + [last, visits].filter(Boolean).join(' · ') + '</span>' : ''));
-        bounds.push([lat, lng]);
-        count++;
-      });
-      if (bounds.length) {
-        map.fitBounds(bounds, { padding: [28, 28], maxZoom: 11 });
+  var list = document.getElementById('map-list');
+  var search = document.getElementById('map-search');
+  var chips = document.querySelectorAll('.map-chip');
+  var sites = [];
+  var age = '';
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function ageOf(dateText) {
+    if (!dateText) return 'old';
+    var days = (Date.now() - new Date(dateText + 'T00:00:00').getTime()) / 864e5;
+    return days <= 365 ? 'recent' : days <= 5 * 365 ? 'mid' : 'old';
+  }
+  function fmtDate(d) {
+    if (!d) return 'never sampled';
+    var dt = new Date(d + 'T00:00:00');
+    return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+  function popup(s) {
+    return '<strong><a href="/site/' + encodeURIComponent(s.site_code) + '">' + esc(s.site_code) + '</a></strong>' +
+      (s.waterbody_name ? '<br>' + esc(s.waterbody_name) : '') +
+      '<br><span class="muted">Last sampled ' + esc(fmtDate(s.last_sample_date)) +
+      (s.visit_count ? ' · ' + Number(s.visit_count).toLocaleString('en-US') + ' visits' : '') + '</span>';
+  }
+
+  function render() {
+    var q = search.value.trim().toLowerCase();
+    var shown = [];
+    sites.forEach(function(s) {
+      var hit = (!age || s.age === age) &&
+        (!q || s.site_code.toLowerCase().indexOf(q) >= 0 || (s.waterbody_name || '').toLowerCase().indexOf(q) >= 0);
+      if (s.marker) {
+        if (hit && !map.hasLayer(s.marker)) s.marker.addTo(map);
+        if (!hit && map.hasLayer(s.marker)) map.removeLayer(s.marker);
       }
-      var note = count + ' mapped active sites';
-      if (skipped) note += '. ' + skipped + ' active sites without usable coordinates';
-      note += '.';
-      legend.textContent = note;
+      if (hit) shown.push(s);
+    });
+    list.innerHTML = shown.map(function(s) {
+      return '<li><button type="button" data-code="' + esc(s.site_code) + '"' + (s.marker ? '' : ' disabled title="No coordinates on file"') + '>' +
+        '<span class="map-dot age-' + s.age + '"></span>' +
+        '<span class="map-item-main"><strong>' + esc(s.site_code) + '</strong> <span class="muted">' + esc(s.waterbody_name || '') + '</span></span>' +
+        '<span class="map-item-date muted">' + esc(s.last_sample_date ? s.last_sample_date.slice(0, 4) : '—') + '</span></button></li>';
+    }).join('') || '<li class="muted map-empty">No sites match.</li>';
+    var mapped = shown.filter(function(s) { return s.marker; }).length;
+    legend.textContent = shown.length + ' of ' + sites.length + ' active sites' +
+      (mapped < shown.length ? ' · ' + (shown.length - mapped) + ' without coordinates' : '');
+  }
+
+  list.addEventListener('click', function(e) {
+    var btn = e.target.closest('button[data-code]');
+    if (!btn) return;
+    var s = sites.find(function(x) { return x.site_code === btn.dataset.code; });
+    if (!s || !s.marker) return;
+    map.flyTo(s.marker.getLatLng(), Math.max(map.getZoom(), 14), { duration: 0.5 });
+    s.marker.openPopup();
+  });
+  search.addEventListener('input', render);
+  Array.prototype.forEach.call(chips, function(chip) {
+    chip.addEventListener('click', function() {
+      age = chip.dataset.age;
+      Array.prototype.forEach.call(chips, function(c) { c.classList.toggle('is-on', c === chip); });
+      render();
+    });
+  });
+
+  fetch('/api/sites')
+    .then(function(r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function(data) {
+      if (!Array.isArray(data)) throw new Error('sites');
+      var bounds = [];
+      sites = data.map(function(s) {
+        var site = Object.assign({}, s, { age: ageOf(s.last_sample_date) });
+        var lat = Number(s.latitude), lng = Number(s.longitude);
+        if (s.latitude != null && s.longitude != null && Number.isFinite(lat) && Number.isFinite(lng)) {
+          site.marker = L.circleMarker([lat, lng], {
+            radius: 7, weight: 1.5, color: '#fff', fillColor: COLORS[site.age], fillOpacity: 0.9
+          }).bindPopup(popup(s)).bindTooltip(esc(s.site_code), { direction: 'top', offset: [0, -6] });
+          bounds.push([lat, lng]);
+        }
+        return site;
+      });
+      // Most recently sampled on top so active sites aren't hidden under old ones.
+      sites.slice().sort(function(a, b) { return (a.last_sample_date || '').localeCompare(b.last_sample_date || ''); })
+        .forEach(function(s) { if (s.marker) s.marker.addTo(map); });
+      if (bounds.length) map.fitBounds(bounds, { padding: [24, 24], maxZoom: 13 });
+      render();
     })
     .catch(function() {
       legend.innerHTML = '<span class="error">We couldn\'t load sites right now. Please try again in a moment.</span>';

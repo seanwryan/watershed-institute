@@ -227,15 +227,16 @@ def site_report(cur, site_code):
             SELECT count(t.{key}), min(v.sample_date), max(v.sample_date),
                    percentile_cont(0.5) WITHIN GROUP (ORDER BY t.{key}),
                    (array_agg(t.{key} ORDER BY v.sample_date DESC) FILTER (WHERE t.{key} IS NOT NULL))[1],
+                   max(v.sample_date) FILTER (WHERE t.{key} IS NOT NULL),
                    count(*) FILTER (WHERE %s::numeric IS NOT NULL AND t.{key} > %s::numeric),
                    count(*) FILTER (WHERE %s::numeric IS NOT NULL AND t.{key} > %s::numeric
                                     AND v.sample_date >= date_trunc('year', CURRENT_DATE) - interval '5 years')
             FROM {table} t JOIN visit v ON v.visit_id = t.visit_id
             WHERE v.site_id = %s AND t.{key} IS NOT NULL""", (limit, limit, limit, limit, site_id))
-        n, first, last, median, latest, over, over5 = cur.fetchone()
+        n, first, last, median, latest, latest_date, over, over5 = cur.fetchone()
         if n:
             stats.append(dict(key=key, label=label, unit=unit, n=n, first=first.year, last=last.year,
-                              median=median, latest=latest, standard=limit, over=over, over_recent=over5))
+                              median=median, latest=latest, latest_date=latest_date, standard=limit, over=over, over_recent=over5))
     cur.execute("""
         SELECT v.sample_date, ma.njis_score, ma.njis_rating, ma.hgmi_genus, ma.hgmi_family, ma.hgmi_rating,
                ma.cpmi_score, ma.cpmi_rating

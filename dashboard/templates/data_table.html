@@ -5,7 +5,7 @@
 {% macro record_url(r) -%}{{ url_for('record_edit', table=table, **dict(key_cols|zip_rows(r))) }}{%- endmacro %}
 {% macro sort_url(col, desc) -%}{% set a = dict(base_args) %}{% set _ = a.update({'sort': ('-' if desc else '') ~ col}) %}{% set _ = a.pop('page', none) %}{{ url_for('data_table_page', table=table, **a) }}{%- endmacro %}
 {% block content %}
-<div class="page-monitoring data-browser">
+<div class="page-monitoring data-browser page-wide">
   <nav class="breadcrumb" aria-label="Breadcrumb"><a href="{{ url_for('data_browser_page') }}">Data browser</a> <span aria-hidden="true">/</span> {{ group }} <span aria-hidden="true">/</span> {{ info.label }}</nav>
   <header class="page-header">
     <h1>{{ info.label }}</h1>

@@ -38,12 +38,7 @@
         <div class="home-panel-head">
           <h2 class="home-panel-title" id="scores-chart-title">Index over time</h2>
         </div>
-        <p class="muted">Select a site and index to chart existing scores.</p>
         <div class="scores-chart-controls">
-          <div class="filter-field">
-            <label for="chart-site">Site</label>
-            <select id="chart-site"><option value="">Choose a site</option></select>
-          </div>
           <div class="filter-field">
             <label for="chart-index">Index</label>
             <select id="chart-index">
@@ -52,9 +47,6 @@
               <option value="njis_score">NJIS</option>
               <option value="cpmi_score">CPMI</option>
             </select>
-          </div>
-          <div class="filter-field filter-actions-inline">
-            <button type="button" class="btn-secondary" id="btn-chart">Update chart</button>
           </div>
         </div>
         <p class="muted" id="chart-status" aria-live="polite"></p>
@@ -106,9 +98,7 @@
   var filterDateStart = document.getElementById('filter-date-start');
   var filterDateEnd = document.getElementById('filter-date-end');
   var btnLoad = document.getElementById('btn-load');
-  var chartSite = document.getElementById('chart-site');
   var chartIndex = document.getElementById('chart-index');
-  var btnChart = document.getElementById('btn-chart');
   var chartStatus = document.getElementById('chart-status');
   var scoresData = [];
   var chart = null;
@@ -158,6 +148,7 @@
         tbody.innerHTML = '<tr data-empty-row="true"><td colspan="9" class="muted">No biology scores match these filters.</td></tr>';
         countEl.textContent = '';
         if (window.StreamWatchTables) StreamWatchTables.refresh(document.getElementById('scores-table'));
+        chartSite = ''; plotChart();
         return;
       }
       tbody.innerHTML = scoresData.map(function(r) {
@@ -176,27 +167,56 @@
       }).join('');
       if (window.StreamWatchTables) StreamWatchTables.refresh(document.getElementById('scores-table'));
       else countEl.textContent = scoresData.length + ' result' + (scoresData.length === 1 ? '' : 's');
+      chartSite = '';
+      plotChart();
     }).catch(function() {
       countEl.textContent = '';
       tbody.innerHTML = '<tr data-empty-row="true"><td colspan="9" class="error">We couldn\'t load biology scores right now. Please try again in a moment.</td></tr>';
     });
   }
 
+  // The chart follows the Site filter; with "All sites" it shows the most recently scored site.
+  var chartRows = [];
+  var chartSite = '';
   function plotChart() {
-    var site = chartSite.value;
-    var indexKey = chartIndex.value;
+    var picked = filterSite.value;
+    var key = chartIndex.value;
+    var counts = {}, best = '';
+    scoresData.forEach(function(r) {
+      if (r[key] == null) return;
+      counts[r.site_code] = (counts[r.site_code] || 0) + 1;
+      if (!best || counts[r.site_code] > counts[best]) best = r.site_code;
+    });
+    var site = picked || best || (scoresData[0] && scoresData[0].site_code) || '';
     if (!site) {
-      chartStatus.textContent = 'Choose a site to update the chart.';
+      chartStatus.textContent = 'No scores to chart for these filters.';
       if (chart) { chart.destroy(); chart = null; }
       return;
     }
-    chartStatus.textContent = 'Updating chart…';
-    var filtered = scoresData.filter(function(r) { return r.site_code === site && r[indexKey] != null; });
+    if (site !== chartSite) {
+      chartSite = site;
+      if (picked) {
+        chartRows = scoresData;
+      } else {
+        chartStatus.textContent = 'Updating chart…';
+        fetch('/api/bio_scores?limit=500&site_code=' + encodeURIComponent(site))
+          .then(function(r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+          .then(function(data) { chartRows = data.scores || []; drawChart(site, picked); })
+          .catch(function() { chartStatus.textContent = 'We couldn\'t load the chart right now.'; });
+        return;
+      }
+    }
+    drawChart(site, picked);
+  }
+
+  function drawChart(site, picked) {
+    var indexKey = chartIndex.value;
+    var filtered = chartRows.filter(function(r) { return r.site_code === site && r[indexKey] != null; });
     var labels = filtered.map(function(r) { return r.sample_date; }).reverse();
     var values = filtered.map(function(r) { return r[indexKey]; }).reverse();
     if (!values.length) {
       if (chart) { chart.destroy(); chart = null; }
-      chartStatus.textContent = 'No values available for this site and index.';
+      chartStatus.textContent = 'No ' + chartIndex.options[chartIndex.selectedIndex].text + ' values for ' + site + '.';
       return;
     }
     if (chart) chart.destroy();
@@ -237,21 +257,20 @@
         }
       }
     });
-    chartStatus.textContent = '';
+    chartStatus.textContent = picked ? '' : 'Showing ' + site + ', the site with the most recent scores for this index. Pick a site on the left to chart another.';
   }
 
   btnLoad.addEventListener('click', loadScores);
-  btnChart.addEventListener('click', plotChart);
+  filterSite.addEventListener('change', loadScores);
+  chartIndex.addEventListener('change', plotChart);
   fetch('/api/sites').then(function(r) { return r.json(); }).then(function(sites) {
     if (!Array.isArray(sites)) throw new Error('sites');
     sites.forEach(function(s) {
       var label = s.site_code + (s.waterbody_name ? ' – ' + s.waterbody_name : '');
       filterSite.appendChild(new Option(label, s.site_code));
-      chartSite.appendChild(new Option(label, s.site_code));
     });
     if (presetSite && filterSite.querySelector('option[value="' + presetSite + '"]')) {
       filterSite.value = presetSite;
-      chartSite.value = presetSite;
     }
     loadScores();
   }).catch(function() {
