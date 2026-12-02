@@ -306,6 +306,57 @@
     </p>
     {% endif %}
   </section>
+
+  {% if review_notes is not none and not public_demo_mode %}
+  <section class="panel review-notes" id="review-notes" aria-labelledby="visit-notes-title">
+    <div class="home-panel-head">
+      <h2 class="home-panel-title" id="visit-notes-title">Review notes</h2>
+      <a class="home-panel-action" href="{{ url_for('qa_review_page', show='open_notes') }}">All open notes</a>
+    </div>
+    <p class="muted">Questions or comments about this visit's data. Open notes show up in Quality → Review until they're resolved. Notes never change the data.</p>
+    {% if review_notes %}
+    <ul class="note-list">
+      {% for n in review_notes %}
+      <li class="note note-{{ n.status }}">
+        <div class="note-meta">
+          <span class="badge {{ 'badge-warning' if n.status == 'open' else '' }}">{{ 'Open' if n.status == 'open' else 'Resolved' }}</span>
+          <strong>{{ n.about }}</strong>
+          <span class="muted">· {{ n.author or 'Staff' }} · {{ n.created }}{% if n.resolved %} · resolved {{ n.resolved }}{% endif %}</span>
+        </div>
+        <p class="note-body">{{ n.body }}</p>
+        {% if not read_only_mode %}
+        <form method="post" action="{{ url_for('note_resolve', note_id=n.note_id) }}" class="note-action">
+          <input type="hidden" name="csrf" value="{{ note_csrf_token() }}">
+          {% if n.status == 'open' %}<button type="submit" class="btn-secondary btn-small">Mark resolved</button>
+          {% else %}<input type="hidden" name="reopen" value="1"><button type="submit" class="btn-link">Reopen</button>{% endif %}
+        </form>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">No notes on this visit yet.</p>
+    {% endif %}
+    {% if not read_only_mode %}
+    <form method="post" action="{{ url_for('note_add') }}" class="note-form">
+      <input type="hidden" name="csrf" value="{{ note_csrf_token() }}">
+      <input type="hidden" name="visit_id" value="{{ visit.visit_id }}">
+      <div class="note-form-row">
+        <label class="filter-field"><span>About</span>
+          <select name="about">{% for value, label in note_choices %}<option value="{{ value }}" {% if value == note_on %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+        </label>
+        <label class="filter-field"><span>Your name <span class="muted">(optional)</span></span>
+          <input type="text" name="author" maxlength="80" autocomplete="name">
+        </label>
+      </div>
+      <label class="filter-field"><span>Note</span>
+        <textarea name="body" rows="3" maxlength="2000" required placeholder="e.g. Is this nitrate value a units mix-up? Check the field sheet."></textarea>
+      </label>
+      <button type="submit" class="btn-primary">Add note</button>
+    </form>
+    {% endif %}
+  </section>
+  {% endif %}
   {% endif %}
 </div>
 {% endblock %}

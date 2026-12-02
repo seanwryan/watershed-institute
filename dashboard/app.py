@@ -88,6 +88,10 @@ from dashboard.data_audit import register as register_data_audit
 register_data_audit(app, lambda: get_db())
 from dashboard.ask_data import register as register_ask_data
 register_ask_data(app, lambda: get_db(), _format_value)
+from dashboard import data_tools
+data_tools.register(app, lambda: get_db())
+from dashboard.record_editor import register as register_record_editor
+register_record_editor(app, lambda: get_db())
 # Restarting without a configured SECRET_KEY invalidates open editing forms safely.
 _method_signer = URLSafeTimedSerializer(os.getenv("SECRET_KEY") or secrets.token_hex(32), salt="method-reference-edit")
 
@@ -1190,7 +1194,18 @@ def site_new():
 
 @app.route("/site/<site_code>")
 def site_detail_page(site_code):
-    return render_template("site_detail.html", site_code=site_code)
+    report = None
+    try:
+        conn = get_db()
+        try:
+            conn.set_session(readonly=True)
+            report = data_tools.site_report(conn.cursor(), site_code)
+        finally:
+            conn.close()
+    except Exception:  # the report is optional; the rest of the page loads from the API
+        app.logger.exception("Site report unavailable for %s", site_code)
+        report = None
+    return render_template("site_detail.html", site_code=site_code, report=report)
 
 
 @app.route("/site/<site_code>/edit", methods=["GET", "POST"])
@@ -2054,6 +2069,9 @@ def visit_detail_page(visit_id):
         bacteria = _load_visit_bacteria(cur, visit_id)
         habitats = _load_visit_habitats(cur, visit_id, visit.get("habitat_type"))
         macro_summary = _load_macro_summary(cur, visit_id)
+        review_notes = data_tools.load_visit_notes(cur, visit_id)
+        note_choices = data_tools.note_targets(cur, visit_id) if review_notes is not None else []
+        note_on = request.args.get("note_on", "")
         notice = None
         if request.args.get("qa_warn") == "1":
             notice = (
@@ -2069,6 +2087,9 @@ def visit_detail_page(visit_id):
             macro_summary=macro_summary,
             error=None,
             notice=notice,
+            review_notes=review_notes,
+            note_choices=note_choices,
+            note_on=note_on if note_on in dict(note_choices) else "visit",
         )
     finally:
         conn.close()
@@ -3915,7 +3936,19 @@ def api_bio_scores():
 
 @app.route("/qa")
 def qa_page():
-    return render_template("qa.html")
+    counts = None
+    if not is_public_demo_mode():
+        try:
+            conn = get_db()
+            try:
+                conn.set_session(readonly=True)
+                counts = data_tools.quality_counts(conn.cursor())
+            finally:
+                conn.close()
+        except Exception:  # counts are optional; the cards still link to each tool
+            app.logger.exception("Quality counts unavailable")
+            counts = None
+    return render_template("qa.html", counts=counts)
 
 
 @app.route("/qa/review")
@@ -3929,7 +3962,7 @@ def qa_review_csv():
 
 
 def _qa_review_response(export=False):
-    empty = dict(filters={}, rows=[], total=0, page=1, sites=[], flag_types=[],
+    empty = dict(filters={}, show_choices=qr.SHOW_CHOICES, rows=[], total=0, page=1, sites=[], flag_types=[],
                  conditions=[], parameters=qr.PARAMETERS, previous_url=None,
                  next_url=None, csv_url=None, nitrate_note=False)
     try:
@@ -3961,7 +3994,7 @@ def _qa_review_response(export=False):
             "ORDER BY 1"
         )
         conditions += [r[0] for r in cur.fetchall()]
-        return render_template("qa_review.html", error=None, filters=filters, rows=rows,
+        return render_template("qa_review.html", error=None, filters=filters, rows=rows, show_choices=qr.SHOW_CHOICES,
                                total=total, page=page, sites=sites, flag_types=flag_types,
                                conditions=conditions, parameters=qr.PARAMETERS,
                                previous_url=url_for("qa_review_page", **filters, page=page-1) if page > 1 else None,

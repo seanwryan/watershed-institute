@@ -4,10 +4,7 @@
 <div class="page-monitoring page-reporting">
   <header class="page-header">
     <h1>Data quality</h1>
-    <p class="page-subtitle">Review flagged StreamWatch observations already stored in the database.</p>
-    {% if not public_demo_mode %}<p class="qa-actions"><a class="btn-primary" href="{{ url_for('qa_review_page') }}">Review results &amp; notes</a>
-    <a class="btn-secondary" href="{{ url_for('report_completeness') }}">Data completeness</a>
-    <a class="btn-secondary" href="{{ url_for('data_audit_page') }}">Data audit</a></p>{% endif %}
+    <p class="page-subtitle">Check StreamWatch results: what's flagged, what's over a standard, what has an open question, and how the database compares with the source files.</p>
   </header>
 
   <section class="panel site-snapshot" aria-label="QA summary">
@@ -16,64 +13,43 @@
       <div><span class="metric-label">Exceedance flags</span><span class="snapshot-value">…</span></div>
       <div><span class="metric-label">Meter-related flags</span><span class="snapshot-value">…</span></div>
     </div>
-    <p class="qa-note muted">
-      Flagged results indicate review status; they are not automatically errors.
-      This page shows flags that already exist (for example from batch quality checks).
-      It is not a complete automated QA system: chemistry entry only applies limited
-      soft warnings, and saving a meter test does not automatically re-check all results.
-    </p>
+    <p class="qa-note muted">Flags and Data Conditions mark results for review; they are not automatically errors.</p>
   </section>
 
-  <div class="reporting-layout">
-    <aside class="explore-filters panel" aria-label="QA filters">
-      <div class="filter-field">
-        <label for="filter-site">Site</label>
-        <select id="filter-site"><option value="">All sites</option></select>
-      </div>
-      <div class="filter-field">
-        <label for="filter-flag-type">Flag</label>
-        <select id="filter-flag-type"><option value="">All flags</option></select>
-      </div>
-      <div class="filter-field">
-        <label for="filter-date-start">From</label>
-        <input type="date" id="filter-date-start">
-      </div>
-      <div class="filter-field">
-        <label for="filter-date-end">To</label>
-        <input type="date" id="filter-date-end">
-      </div>
-      <div class="filter-actions">
-        <button type="button" class="btn-primary" id="btn-filter">Update results</button>
-      </div>
-    </aside>
-
-    <section class="panel table-panel" aria-labelledby="qa-flags-title">
-      <div class="home-panel-head" style="padding: 0.85rem 1rem 0;">
-        <h2 class="home-panel-title" id="qa-flags-title">Flagged records</h2>
-        <p class="muted toolbar-count" id="qa-flags-count" aria-live="polite"></p>
-      </div>
-      <div class="table-tools">
-        <label for="qa-table-search">Search table</label>
-        <input type="search" id="qa-table-search" placeholder="Site, flag, detail…" autocomplete="off">
-      </div>
-      <div class="table-wrap">
-        <table class="data-table" id="qa-flags-table" data-enhance="table" data-search="#qa-table-search" data-count="#qa-flags-count">
-          <thead>
-            <tr>
-              <th scope="col">Site</th>
-              <th scope="col" data-type="date">Date</th>
-              <th scope="col">Result type</th>
-              <th scope="col">Flag</th>
-              <th scope="col">Detail</th>
-            </tr>
-          </thead>
-          <tbody id="qa-flags-tbody">
-            <tr data-empty-row="true"><td colspan="5" class="muted">Loading flagged records…</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
+  {% if not public_demo_mode %}
+  <div class="reports-directory">
+    <article class="panel report-card report-card-primary">
+      <h2 class="home-panel-title">Review results &amp; notes</h2>
+      <p class="muted">Every stored value with its Data Condition, flags and notes. Filter by site, date, parameter, flag or condition, and download a CSV.</p>
+      <a class="btn-primary" href="{{ url_for('qa_review_page') }}">Open review</a>
+    </article>
+    <article class="panel report-card">
+      <h2 class="home-panel-title">Over a standard{% if counts %} <span class="db-chip">{{ '{:,}'.format(counts.over_standard) }}</span>{% endif %}</h2>
+      <p class="muted">Results above 31 °C water temperature, 10 mg/L nitrate, or 235 MPN/100 mL E. coli, by site and year.</p>
+      <a class="btn-secondary" href="{{ url_for('qa_review_page', show='over_standard') }}">See results</a>
+    </article>
+    <article class="panel report-card">
+      <h2 class="home-panel-title">Open review notes{% if counts and counts.open_notes is not none %} <span class="db-chip">{{ counts.open_notes }}</span>{% endif %}</h2>
+      <p class="muted">Questions left on a visit or result. Add a note from any visit page; resolve it there when it's answered.</p>
+      <a class="btn-secondary" href="{{ url_for('qa_review_page', show='open_notes') }}">See open notes</a>
+    </article>
+    <article class="panel report-card">
+      <h2 class="home-panel-title">Edit history</h2>
+      <p class="muted">Every record added, changed or deleted since the history started: what changed, when, and who made the change.</p>
+      <a class="btn-secondary" href="{{ url_for('data_table_page', table='data_change') }}">Open edit history</a>
+    </article>
+    <article class="panel report-card">
+      <h2 class="home-panel-title">Data audit</h2>
+      <p class="muted">How the database compares with every source file, what was changed and why, and a trace of any record back to its source row.</p>
+      <a class="btn-secondary" href="{{ url_for('data_audit_page') }}">Open audit</a>
+    </article>
+    <article class="panel report-card">
+      <h2 class="home-panel-title">Data completeness</h2>
+      <p class="muted">Which sites and years have results for each program, to spot missing visits.</p>
+      <a class="btn-secondary" href="{{ url_for('report_completeness') }}">Open completeness</a>
+    </article>
   </div>
+  {% endif %}
 
   <section class="panel definitions-panel" aria-labelledby="qa-defs-title">
     <h2 class="home-panel-title" id="qa-defs-title">Status definitions</h2>
@@ -118,21 +94,8 @@
 <script>
 (function() {
   var statsEl = document.getElementById('qa-stats');
-  var tbody = document.getElementById('qa-flags-tbody');
-  var countEl = document.getElementById('qa-flags-count');
-  var filterSite = document.getElementById('filter-site');
-  var filterFlagType = document.getElementById('filter-flag-type');
-  var filterDateStart = document.getElementById('filter-date-start');
-  var filterDateEnd = document.getElementById('filter-date-end');
-  var btnFilter = document.getElementById('btn-filter');
   var legendEl = document.getElementById('data-conditions-legend');
 
-  var RESULT_LABELS = {
-    chemical: 'Chemistry result',
-    bacteria: 'Bacteria result',
-    habitat: 'Habitat result',
-    biological: 'Biological result'
-  };
   var FLAG_LABELS = {
     Exceedance: 'Exceedance',
     Meter_Failed_Test: 'Meter test flag',
@@ -154,25 +117,9 @@
     if (n == null || n === '') return '—';
     return Number(n).toLocaleString('en-US');
   }
-  function fmtDate(iso) {
-    if (!iso) return '—';
-    var m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (!m) return String(iso);
-    var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    return months[parseInt(m[2], 10) - 1] + ' ' + parseInt(m[3], 10) + ', ' + m[1];
-  }
-  function resultLabel(code) {
-    return RESULT_LABELS[code] || (code ? String(code) : '—');
-  }
   function flagLabel(code) {
     if (!code) return '—';
     return FLAG_LABELS[code] || String(code).replace(/_/g, ' ');
-  }
-  function flagBadgeClass(code) {
-    if (code === 'Exceedance') return 'badge badge-warning';
-    if (code === 'Meter_Failed_Test') return 'badge badge-danger';
-    if (code === 'Suspect' || code === 'Outlier' || code === 'Known_Issue') return 'badge badge-warning';
-    return 'badge';
   }
 
   function loadSummary() {
@@ -183,42 +130,6 @@
         '<div><span class="metric-label">Meter-related flags</span><span class="snapshot-value">' + esc(fmtNum(qa.meter_failed_flag_count)) + '</span></div>';
     }).catch(function() {
       statsEl.innerHTML = '<p class="error">We couldn\'t load the QA summary right now. Please try again in a moment.</p>';
-    });
-  }
-
-  function loadFlags() {
-    countEl.textContent = 'Updating…';
-    var url = '/api/qa_flags?limit=200';
-    if (filterSite.value) url += '&site_code=' + encodeURIComponent(filterSite.value);
-    if (filterFlagType.value) url += '&flag_type=' + encodeURIComponent(filterFlagType.value);
-    if (filterDateStart.value) url += '&date_start=' + encodeURIComponent(filterDateStart.value);
-    if (filterDateEnd.value) url += '&date_end=' + encodeURIComponent(filterDateEnd.value);
-    fetch(url).then(function(r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function(data) {
-      var flags = data.flags || [];
-      var searchEl = document.getElementById('qa-table-search');
-      if (searchEl) searchEl.value = '';
-      if (!flags.length) {
-        tbody.innerHTML = '<tr data-empty-row="true"><td colspan="5" class="muted">No flagged records match these filters.</td></tr>';
-        countEl.textContent = '';
-        if (window.StreamWatchTables) StreamWatchTables.refresh(document.getElementById('qa-flags-table'));
-        return;
-      }
-      tbody.innerHTML = flags.map(function(f) {
-        var siteLink = '<a href="/site/' + encodeURIComponent(f.site_code) + '">' + esc(f.site_code) + '</a>';
-        var detail = f.flag_type_description || flagLabel(f.flag_type_code);
-        return '<tr>' +
-          '<td><span class="cell-strong">' + siteLink + '</span></td>' +
-          '<td data-sort-value="' + esc(f.sample_date || '') + '">' + esc(fmtDate(f.sample_date)) + '</td>' +
-          '<td>' + esc(resultLabel(f.result_table)) + '</td>' +
-          '<td><span class="' + flagBadgeClass(f.flag_type_code) + '">' + esc(flagLabel(f.flag_type_code)) + '</span></td>' +
-          '<td>' + esc(detail) + '</td>' +
-          '</tr>';
-      }).join('');
-      if (window.StreamWatchTables) StreamWatchTables.refresh(document.getElementById('qa-flags-table'));
-      else countEl.textContent = flags.length + ' record' + (flags.length === 1 ? '' : 's');
-    }).catch(function() {
-      countEl.textContent = '';
-      tbody.innerHTML = '<tr data-empty-row="true"><td colspan="5" class="error">We couldn\'t load flagged records right now. Please try again in a moment.</td></tr>';
     });
   }
 
@@ -267,26 +178,8 @@
     });
   }
 
-  btnFilter.addEventListener('click', loadFlags);
   loadSummary();
   loadLegend();
-  Promise.all([
-    fetch('/api/sites').then(function(r) { return r.json(); }),
-    fetch('/api/flag_types').then(function(r) { return r.json(); })
-  ]).then(function(res) {
-    var sites = res[0], flagTypes = res[1];
-    if (Array.isArray(sites)) {
-      sites.forEach(function(s) {
-        filterSite.appendChild(new Option(s.site_code + (s.waterbody_name ? ' – ' + s.waterbody_name : ''), s.site_code));
-      });
-    }
-    if (Array.isArray(flagTypes)) {
-      flagTypes.forEach(function(f) {
-        filterFlagType.appendChild(new Option(flagLabel(f.code), f.code));
-      });
-    }
-    loadFlags();
-  }).catch(function() { loadFlags(); });
 })();
 </script>
 {% endblock %}

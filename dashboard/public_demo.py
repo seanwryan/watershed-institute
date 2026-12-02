@@ -26,6 +26,13 @@ STAFF_ONLY_ENDPOINTS = frozenset(
         "data_ask_choices",
         "data_ask_save",
         "data_ask_delete",
+        # Review notes and the workbook export include internal visit notes
+        "note_add",
+        "note_resolve",
+        "export_workbook",
+        "record_edit",
+        "record_new",
+        "record_delete",
         "imports_bact_workspace",
         "imports_bact_source_preview",
         "imports_bact_source_preview_page",

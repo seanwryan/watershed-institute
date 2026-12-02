@@ -38,6 +38,11 @@ WRITE_ENDPOINTS = frozenset(
         "volunteer_training_new",
         "data_ask_save",
         "data_ask_delete",
+        "note_add",
+        "note_resolve",
+        "record_edit",
+        "record_new",
+        "record_delete",
     }
 )
 

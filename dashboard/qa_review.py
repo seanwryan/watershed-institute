@@ -10,10 +10,19 @@ PARAMETERS = [(key, label, 'Unresolved' if key == 'nitrate_ug_l' else unit)
 PARAMETER_META = {key: (label, unit) for key, label, unit in PARAMETERS}
 PAGE_SIZE = 100
 
+# Review standards (same as the chart reference lines in app.THRESHOLDS):
+# water temperature 31 °C, nitrate 10 mg/L (drinking water), E. coli 235 MPN/100 mL.
+STANDARDS = {'water_temp_c': 31, 'nitrate_ug_l': 10, 'e_coli_mpn_100ml': 235}
+SHOW_CHOICES = (('', 'All results'), ('over_standard', 'Over a standard'), ('open_notes', 'With an open note'))
+
+# An open review note on this result, or on its visit as a whole.
+OPEN_NOTE_SQL = ("EXISTS (SELECT 1 FROM record_note n WHERE n.status='open' AND n.visit_id=v.visit_id "
+                 "AND (n.result_table='visit' OR (n.result_table=r.family AND n.record_id=r.record_id)))")
+
 
 def parse_filters(args):
     filters = {k: (args.get(k) or '').strip() for k in
-               ('site_code', 'date_start', 'date_end', 'parameter', 'flag_type', 'condition')}
+               ('site_code', 'date_start', 'date_end', 'parameter', 'flag_type', 'condition', 'show')}
     for name in ('date_start', 'date_end'):
         if filters[name]:
             try:
@@ -24,6 +33,8 @@ def parse_filters(args):
         raise ValueError('From must be on or before To.')
     if filters['parameter'] and filters['parameter'] not in PARAMETER_META:
         raise ValueError('Choose a listed parameter.')
+    if filters['show'] not in dict(SHOW_CHOICES):
+        raise ValueError('Choose a listed view.')
     try:
         page = int(args.get('page', 1))
         if not 1 <= page <= 100000:
@@ -47,6 +58,14 @@ def _query(filters):
         clauses.append('r.data_condition_id IS NULL AND r.source_data_condition IS NULL')
     elif filters.get('condition'):
         clauses.append('(dc.code = %s OR r.source_data_condition = %s)'); params.extend([filters['condition']] * 2)
+    if filters.get('show') == 'over_standard':
+        over = []
+        for key, limit in STANDARDS.items():
+            over.append("(m.key = %s AND (m.value #>> '{}')::numeric > %s)")
+            params.extend([key, limit])
+        clauses.append('(' + ' OR '.join(over) + ')')
+    elif filters.get('show') == 'open_notes':
+        clauses.append(OPEN_NOTE_SQL)
     if filters.get('flag_type') == '__none__':
         clauses.append("NOT EXISTS (SELECT 1 FROM result_flag rf WHERE rf.result_table=r.family AND rf.result_pk=r.record_id)")
     elif filters.get('flag_type') == '__any__':
@@ -71,7 +90,7 @@ def _query(filters):
         SELECT r.family, r.record_id, v.visit_id, s.site_code, v.sample_date::text,
                v.sample_code, r.method, COALESCE(dc.code, r.source_data_condition) condition, m.key parameter,
                m.value #>> '{{}}' value, r.detection_limit_note, v.notes visit_notes,
-               r.holding_time_flag, r.holding_temp_flag
+               r.holding_time_flag, r.holding_temp_flag, {OPEN_NOTE_SQL} has_open_note
         FROM records r JOIN visit v ON v.visit_id=r.visit_id
         JOIN site s ON s.site_id=v.site_id LEFT JOIN data_condition dc USING (data_condition_id)
         LEFT JOIN LATERAL jsonb_each(r.measurements) m ON true

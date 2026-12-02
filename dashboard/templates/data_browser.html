@@ -4,7 +4,7 @@
 <div class="page-monitoring data-browser">
   <header class="page-header">
     <h1>Data browser</h1>
-    <p class="page-subtitle">Every table in the StreamWatch database, what it holds, and how the tables connect. Open any table to see its actual rows. Nothing here changes data.</p>
+    <p class="page-subtitle">Every table in the StreamWatch database, what it holds, and how the tables connect. Open any table to see its actual rows, edit a row, or add one. Every change is kept in the edit history (Quality → Edit history).</p>
   </header>
 
   {% if error %}
@@ -63,6 +63,27 @@
     </div>
   </section>
   {% endfor %}
+
+  {% if capacity %}
+  <section class="panel capacity-panel" aria-labelledby="capacity-title">
+    <div class="home-panel-head">
+      <h2 class="home-panel-title" id="capacity-title">Storage &amp; limits</h2>
+      <span class="muted">Free-plan limits as of {{ capacity.checked }}</span>
+    </div>
+    <div class="capacity-list">
+      {% for c in capacity['items'] %}
+      <div class="capacity-row capacity-{{ c.level }}">
+        <div class="capacity-head">
+          <span><strong>{{ c.name }}</strong> · {{ c.what }}</span>
+          <span class="capacity-num">{% if c.used is not none %}{{ '{:,.0f}'.format(c.used) if c.used >= 10 else '{:,.1f}'.format(c.used) }} of {{ '{:,.0f}'.format(c.limit) }} {{ c.unit }} · {{ '{:.0f}'.format(c.pct) if c.pct >= 1 else '<1' }}%{% else %}<span class="muted">Not available</span>{% endif %}</span>
+        </div>
+        <div class="capacity-bar" role="img" aria-label="{{ c.name }} {{ c.what }}: {{ '{:.0f}'.format(c.pct) if c.pct is not none else 'unknown' }} percent of the limit"><span style="width: {{ [c.pct or 0, 0.8 if c.pct else 0]|max }}%"></span></div>
+        <p class="muted capacity-note">{{ c.note }}{% if c.detail %} Largest tables: {{ c.detail|join(', ') }}.{% endif %}</p>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
   {% endif %}
 </div>
 {% endblock %}

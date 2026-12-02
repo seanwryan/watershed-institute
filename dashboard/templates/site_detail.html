@@ -46,6 +46,47 @@
       </table>
     </div>
   </section>
+
+  {% if report %}
+  <section class="panel site-report" id="site-report" aria-labelledby="site-report-title">
+    <div class="home-panel-head">
+      <h2 class="home-panel-title" id="site-report-title">Site report</h2>
+      <button type="button" class="home-panel-action btn-link no-print" onclick="window.print()">Print or save as PDF</button>
+    </div>
+    <p class="muted">{{ '{:,}'.format(report.visits) }} visits{% if report.first %}, {{ report.first.year }}–{{ report.last.year }}{% endif %}. Generated {{ report.generated }} from the StreamWatch database.</p>
+    {% if report.stats %}
+    <h3 class="site-report-sub">Water quality, all years</h3>
+    <div class="table-wrap"><table class="data-table site-report-table">
+      <thead><tr><th scope="col">Parameter</th><th scope="col" class="num">Samples</th><th scope="col">Years</th>
+        <th scope="col" class="num">Median</th><th scope="col" class="num">Latest</th><th scope="col">Over the standard</th></tr></thead>
+      <tbody>{% for s in report.stats %}<tr>
+        <td>{{ s.label }}{% if s.unit %} <span class="muted">({{ s.unit }})</span>{% endif %}</td>
+        <td class="num">{{ '{:,}'.format(s.n) }}</td>
+        <td>{{ s.first }}{% if s.last != s.first %}–{{ s.last }}{% endif %}</td>
+        <td class="num">{{ '{:,.2f}'.format(s.median|float).rstrip('0').rstrip('.') }}</td>
+        <td class="num">{{ '{:,.2f}'.format(s.latest|float).rstrip('0').rstrip('.') }}</td>
+        <td>{% if s.standard is none %}<span class="muted">—</span>
+          {% elif s.over %}<a href="{{ url_for('qa_review_page', site_code=site_code, show='over_standard', parameter=s.key) }}">{{ s.over }} of {{ '{:,}'.format(s.n) }}</a> over {{ s.standard }}{% if s.over_recent %} <span class="muted">({{ s.over_recent }} in the last 5 years)</span>{% endif %}
+          {% else %}None over {{ s.standard }}{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="muted export-hint">Standards: water temperature 31 °C, nitrate 10 mg/L, E. coli 235 MPN/100 mL. Medians include every stored result, whatever its Data Condition.</p>
+    {% endif %}
+    {% if report.bugs %}
+    <h3 class="site-report-sub">Bug scores (most recent {{ report.bugs|length }})</h3>
+    <div class="table-wrap"><table class="data-table site-report-table">
+      <thead><tr><th scope="col">Date</th><th scope="col">NJIS</th><th scope="col">HGMI</th><th scope="col">CPMI</th></tr></thead>
+      <tbody>{% for b in report.bugs %}<tr>
+        <td>{{ b.date }}</td>
+        <td>{% if b.njis is not none %}{{ '%.1f'|format(b.njis) }}{% if b.njis_rating %} <span class="rating rating-{{ b.njis_rating|lower }}">{{ b.njis_rating }}</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td>{% set hg = b.hgmi_genus if b.hgmi_genus is not none else b.hgmi_family %}{% if hg is not none %}{{ '%.1f'|format(hg) }}{% if b.hgmi_rating %} <span class="rating rating-{{ b.hgmi_rating|lower }}">{{ b.hgmi_rating }}</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td>{% if b.cpmi is not none %}{{ '%.1f'|format(b.cpmi) }}{% if b.cpmi_rating %} <span class="rating rating-{{ b.cpmi_rating|lower }}">{{ b.cpmi_rating }}</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="muted export-hint">Ratings use the 2026 Assessment Framework bands.</p>
+    {% endif %}
+  </section>
+  {% endif %}
 </div>
 {% endblock %}
 {% block scripts %}
@@ -177,7 +218,8 @@
         '<a class="btn-primary" href="/explore?site_code=' + encodeURIComponent(site.site_code) + '">Explore trends</a>' +
         writeActions +
         '<a class="btn-secondary" href="/scores?site_code=' + encodeURIComponent(site.site_code) + '">View biology scores</a>' +
-        '<a class="btn-secondary" href="/export?site_code=' + encodeURIComponent(site.site_code) + '">Export site data</a>';
+        '<a class="btn-secondary" href="/export?site_code=' + encodeURIComponent(site.site_code) + '">Export site data</a>' +
+        (document.getElementById('site-report') ? '<button type="button" class="btn-secondary" onclick="window.print()">Print site report</button>' : '');
 
       recentPanel.hidden = false;
       document.getElementById('site-explore-link').href = '/explore?site_code=' + encodeURIComponent(site.site_code);

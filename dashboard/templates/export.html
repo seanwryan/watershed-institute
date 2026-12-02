@@ -4,7 +4,7 @@
 <div class="page-monitoring page-reporting">
   <header class="page-header">
     <h1>Export data</h1>
-    <p class="page-subtitle">Download StreamWatch records for analysis, reporting, or WQX-style submission preparation.</p>
+    <p class="page-subtitle">Download StreamWatch records in the master workbook layout, as a simple CSV, or in WQX style. Choose a site or date range on the left, or leave them blank for everything.</p>
   </header>
 
   <div class="export-layout">
@@ -28,10 +28,17 @@
     </aside>
 
     <div class="export-options">
+      {% if not public_demo_mode %}
+      <section class="panel export-option export-option-featured" aria-labelledby="export-workbook-title">
+        <h2 class="home-panel-title" id="export-workbook-title">Master workbook layout</h2>
+        <p class="muted">The same columns, in the same order, as the ALL DATA sheet of All StreamWatch Data, so rows can be compared with or pasted into the master workbook. One row per chemistry package, E. coli record, or BAT visit. Opens in Excel; the GL columns are blank because they aren’t stored in the database.</p>
+        <button type="button" class="btn-primary" id="btn-workbook">Download for Excel</button>
+      </section>
+      {% endif %}
       <section class="panel export-option" aria-labelledby="export-csv-title">
         <h2 class="home-panel-title" id="export-csv-title">Simple CSV</h2>
         <p class="muted">Download StreamWatch data for analysis or reporting. One row per value (site, date, parameter, value, and related fields).</p>
-        <button type="button" class="btn-primary" id="btn-csv">Download CSV</button>
+        <button type="button" class="btn-secondary" id="btn-csv">Download CSV</button>
       </section>
 
       <section class="panel export-option" aria-labelledby="export-wqx-title">
@@ -80,6 +87,10 @@
 
   document.getElementById('btn-download').addEventListener('click', function() {
     window.location.href = buildUrl('/export/wqx');
+  });
+  var wbBtn = document.getElementById('btn-workbook');
+  if (wbBtn) wbBtn.addEventListener('click', function() {
+    window.location.href = buildUrl('/export/workbook.csv');
   });
   document.getElementById('btn-csv').addEventListener('click', function() {
     window.location.href = buildUrl('/export/csv');

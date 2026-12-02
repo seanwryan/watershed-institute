@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% set key_desc = key.values()|join(' · ') %}
+{% block title %}StreamWatch – Delete {{ info.label }} {{ key_desc }}{% endblock %}
+{% block content %}
+<div class="page-monitoring data-browser record-editor">
+  <nav class="breadcrumb" aria-label="Breadcrumb"><a href="{{ url_for('data_browser_page') }}">Data browser</a> <span aria-hidden="true">/</span>
+    <a href="{{ url_for('data_table_page', table=table) }}">{{ info.label }}</a> <span aria-hidden="true">/</span>
+    <a href="{{ url_for('record_edit', table=table, **key) }}">{{ key_desc }}</a> <span aria-hidden="true">/</span> Delete</nav>
+  <header class="page-header">
+    <h1>Delete {{ label or key_desc }}?</h1>
+    <p class="page-subtitle">One record from {{ info.label }}.</p>
+  </header>
+  {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+
+  <section class="panel">
+    {% if blocked %}
+      <p><strong>This record can't be deleted yet.</strong> Other records still depend on it:</p>
+      <ul>{% for name, n, effect in blocked %}<li>{{ '{:,}'.format(n) }} in {{ name }}</li>{% endfor %}</ul>
+      <p class="muted">Move or delete those first, or keep this record.</p>
+      <a class="btn-secondary" href="{{ url_for('record_edit', table=table, **key) }}">Back to the record</a>
+    {% else %}
+      {% set goes = impact|selectattr(2, 'equalto', 'delete')|list %}
+      {% set unlinks = impact|selectattr(2, 'equalto', 'unlink')|list %}
+      {% if goes %}<p><strong>This also deletes:</strong></p>
+        <ul>{% for name, n, effect in goes %}<li>{{ '{:,}'.format(n) }} {{ name|lower }}</li>{% endfor %}</ul>{% endif %}
+      {% if unlinks %}<p>These stay but lose their link to it:</p>
+        <ul>{% for name, n, effect in unlinks %}<li>{{ '{:,}'.format(n) }} {{ name|lower }}</li>{% endfor %}</ul>{% endif %}
+      {% if not impact %}<p>Nothing else depends on this record.</p>{% endif %}
+      <p class="muted">A deletion can't be undone from the app, but every deleted row, with its values, is kept in the edit history.</p>
+      <form method="post" class="record-actions">
+        <input type="hidden" name="csrf" value="{{ edit_csrf_token() }}">
+        <label class="record-editor-name"><span>Your name <span class="record-req" aria-hidden="true">*</span></span>
+          <input type="text" name="editor" value="{{ editor_name }}" maxlength="80" required autocomplete="name"></label>
+        <button type="submit" class="btn-danger">Delete{% if goes %} all of this{% endif %}</button>
+        <a class="btn-secondary" href="{{ url_for('record_edit', table=table, **key) }}">Cancel</a>
+      </form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

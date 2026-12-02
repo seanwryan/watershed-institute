@@ -36,7 +36,8 @@ def test_key_pages_include_enhance():
         assert resp.status_code == 200, path
         body = resp.get_data(as_text=True)
         assert "/static/js/table_enhance.js" in body, path
-        if path.startswith("/reports/") or path in ("/qa", "/scores"):
+        # /qa is a hub of cards since 2026-12; its result table lives at /qa/review.
+        if path.startswith("/reports/") or path == "/scores":
             assert 'data-enhance="table"' in body, path
         if path == "/methods":
             assert "table-sort" in body
