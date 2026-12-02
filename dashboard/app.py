@@ -77,6 +77,41 @@ _raw = os.getenv("DATABASE_URL", "postgresql://localhost/streamwatch") or ""
 DATABASE_URL = _raw.strip().strip("'\"").strip()
 
 app = Flask(__name__, static_folder="static", template_folder="templates")
+
+
+def _as_date(value):
+    """date, datetime or an ISO string ("2025-11-16", "2025-11-16T…") -> (date, datetime|None)."""
+    from datetime import date as _date, datetime as _datetime
+    if isinstance(value, _datetime):
+        return value.date(), value
+    if isinstance(value, _date):
+        return value, None
+    if isinstance(value, str):
+        try:
+            return _datetime.strptime(value[:10], "%Y-%m-%d").date(), None
+        except ValueError:
+            return None, None
+    return None, None
+
+
+@app.template_filter("fdate")
+def fdate(value, empty="—"):
+    """One date style everywhere: "Nov 16, 2025". Unreadable values are shown as they are."""
+    if value in (None, ""):
+        return empty
+    d, _ = _as_date(value)
+    return f"{d:%b} {d.day}, {d.year}" if d else str(value)
+
+
+@app.template_filter("fdatetime")
+def fdatetime(value, empty="—"):
+    """"Nov 16, 2025, 3:04 PM" for timestamps; plain dates fall back to fdate."""
+    if value in (None, ""):
+        return empty
+    d, dt = _as_date(value)
+    if dt is None:
+        return fdate(value, empty)
+    return f"{fdate(d)}, {dt:%I:%M %p}".replace(", 0", ", ")
 register_staff_auth(app)  # first, so sign-in is checked before anything else
 register_read_only(app)
 register_public_demo(app)
@@ -92,6 +127,24 @@ from dashboard import data_tools
 data_tools.register(app, lambda: get_db())
 from dashboard.record_editor import register as register_record_editor
 register_record_editor(app, lambda: get_db())
+from dashboard.search import register as register_search
+register_search(app, lambda: get_db())
+
+
+@app.errorhandler(404)
+def _not_found(e):
+    if request.path.startswith("/api/") or "application/json" in (request.headers.get("Accept") or ""):
+        return jsonify({"error": "Not found"}), 404
+    return render_template("error.html", code="Page not found", title="We couldn't find that page",
+                           message="The link may be out of date or mistyped. Search for what you need, or start from Home."), 404
+
+
+@app.errorhandler(500)
+def _server_error(e):
+    if request.path.startswith("/api/"):
+        return jsonify({"error": "Something went wrong"}), 500
+    return render_template("error.html", code="Something went wrong", title="This page hit a problem",
+                           message="It's been logged. Try again in a moment; if it keeps happening, tell whoever maintains StreamWatch which page it was."), 500
 # Restarting without a configured SECRET_KEY invalidates open editing forms safely.
 _method_signer = URLSafeTimedSerializer(os.getenv("SECRET_KEY") or secrets.token_hex(32), salt="method-reference-edit")
 

@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% from "_state.html" import state %}
+{% block title %}StreamWatch – {{ title }}{% endblock %}
+{% block content %}
+{{ state(title, message, code=code, actions=[('Go to Home', '/'), ('Browse sites', '/sites')]) }}
+{% endblock %}

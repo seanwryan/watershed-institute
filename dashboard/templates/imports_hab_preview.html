@@ -61,7 +61,7 @@
             <tr>
               <td class="mono">{{ r.sample_code }}</td>
               <td>{{ r.site_code or "—" }}</td>
-              <td data-sort-value="{{ r.sample_date or '' }}">{{ r.sample_date or "—" }}</td>
+              <td data-sort-value="{{ r.sample_date or '' }}">{{ r.sample_date|fdate }}</td>
               <td class="mono" data-sort-value="{{ r.phycocyanin_median if r.phycocyanin_median is not none else '' }}">{{ r.phycocyanin_median if r.phycocyanin_median is not none else "—" }}</td>
               <td>{{ r.reported_to_dep or "—" }}</td>
               <td>{{ r.derived_hab_status or "(blank)" }}</td>

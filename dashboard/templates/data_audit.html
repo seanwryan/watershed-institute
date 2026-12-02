@@ -89,7 +89,7 @@
           {% if ch.rows %}<span class="muted">{{ '{:,}'.format(ch.rows) }} rows</span>{% endif %}
         </div>
         <p>{{ ch.rule }}</p>
-        <p class="muted audit-change-meta">{{ ch.applied_on }}{% if ch.script %} · <code>{{ ch.script }}</code>{% endif %}</p>
+        <p class="muted audit-change-meta">{{ ch.applied_on|fdate }}{% if ch.script %} · <code>{{ ch.script }}</code>{% endif %}</p>
       </li>
       {% endfor %}
     </ol>

@@ -38,7 +38,7 @@
       </form>
       <p class="muted" style="margin-top:1rem;">
         Season weeks:
-        {% if season_dates %}{{ season_dates[0] }} → {{ season_dates[-1] }}{% else %}—{% endif %}
+        {% if season_dates %}{{ season_dates[0]|fdate }} → {{ season_dates[-1]|fdate }}{% else %}—{% endif %}
       </p>
       <p class="muted">
         <a href="/reports/bact/preview/{{ token }}.csv?site_code={{ filters.site_code|urlencode }}">Download score summary CSV</a>

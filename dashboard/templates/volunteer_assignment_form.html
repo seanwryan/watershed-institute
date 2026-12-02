@@ -94,8 +94,8 @@
           <tr>
             <td>{{ a.site_code }}</td>
             <td>{{ a.role }}</td>
-            <td>{{ a.start_date or '—' }}</td>
-            <td>{% if a.is_active %}<span class="badge badge-success">Active</span>{% else %}Ended {{ a.end_date }}{% endif %}</td>
+            <td>{{ a.start_date|fdate }}</td>
+            <td>{% if a.is_active %}<span class="badge badge-success">Active</span>{% else %}Ended {{ a.end_date|fdate }}{% endif %}</td>
           </tr>
           {% endfor %}
         </tbody>

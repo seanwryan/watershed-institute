@@ -8,102 +8,123 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&display=swap">
   <link rel="stylesheet" href="/static/css/style.css">
+  <link rel="stylesheet" href="/static/css/app.css">
   <script src="/static/js/table_enhance.js" defer></script>
+  <script src="/static/js/app.js" defer></script>
   {% block head %}{% endblock %}
 </head>
-<body data-read-only="{{ 'true' if read_only_mode else 'false' }}" data-public-demo="{{ 'true' if public_demo_mode else 'false' }}">
+<body class="app" data-read-only="{{ 'true' if read_only_mode else 'false' }}" data-public-demo="{{ 'true' if public_demo_mode else 'false' }}">
+  {% import "_icons.html" as ic %}
   {% set ep = request.endpoint or '' %}
-  {% set monitoring_active = ep in ('map_page', 'sites_page', 'site_detail_page', 'site_edit', 'site_new', 'explore_page', 'scores_page') %}
-  {% set data_active = ep in ('data_browser_page', 'data_table_page', 'data_ask_page', 'export_page') %}
-  {% set quality_active = ep in ('qa_page', 'qa_review_page', 'report_completeness', 'data_audit_page') %}
-  {% set operations_active = (ep.startswith('volunteer') or ep.startswith('equipment') or ep.startswith('training') or ep in ('meter_test_new', 'report_training', 'report_assignments')) and not public_demo_mode %}
-  {% set season_active = ep.startswith('imports') or ep.startswith('report_bact') %}
-  <header class="site-header">
-    <div class="site-header-inner">
+  {% set table_arg = (request.view_args or {}).get('table') %}
+  {#- Sidebar: (section, [(label, url, icon, active?, staff_only)]) -#}
+  {% set nav = [
+    (None, [
+      ('Home', '/', 'home', ep == 'index', False),
+    ]),
+    ('Monitoring', [
+      ('Sites', '/sites', 'pin', ep in ('sites_page', 'site_detail_page', 'site_edit', 'site_new') or ep.startswith('visit') or ep.startswith('chemical') or ep.startswith('bacteria') or ep.startswith('habitat') or ep.startswith('macro') or ep.startswith('taxon'), False),
+      ('Map', '/map', 'map', ep == 'map_page', False),
+      ('Charts', '/explore', 'chart', ep == 'explore_page', False),
+      ('Biology scores', '/scores', 'leaf', ep == 'scores_page', False),
+    ]),
+    ('Data quality', [
+      ('Review results', '/qa/review', 'check', ep in ('qa_review_page',), True),
+      ('Quality overview', '/qa', 'gauge', ep in ('qa_page', 'report_completeness', 'data_audit_page'), False),
+      ('Edit history', '/data/data_change', 'history', ep == 'data_table_page' and table_arg == 'data_change', True),
+    ]),
+    ('Data', [
+      ('Browse tables', '/data', 'table', (ep in ('data_browser_page', 'data_table_page') and table_arg != 'data_change') or ep.startswith('record_'), True),
+      ('Ask the data', '/data/ask', 'ask', ep == 'data_ask_page', True),
+      ('Export', '/export', 'download', ep == 'export_page' or ep in ('report_sites', 'report_visits', 'report_results'), False),
+    ]),
+    ('Operations', [
+      ('Volunteers', '/volunteers', 'users', ep.startswith('volunteer'), True),
+      ('Training', '/reports/training', 'award', ep == 'report_training' or ep.startswith('training'), True),
+      ('Site assignments', '/reports/assignments', 'link', ep == 'report_assignments', True),
+      ('Equipment', '/equipment', 'tool', ep.startswith('equipment') or ep == 'meter_test_new', True),
+      ('Import data', '/imports', 'upload', ep.startswith('imports') or ep.startswith('report_bact'), True),
+    ]),
+  ] %}
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+    <div class="sidebar-head">
       <a href="/" class="logo" aria-label="StreamWatch home"><span class="logo-name">StreamWatch</span><span class="logo-sub">The Watershed Institute</span></a>
-      <button type="button" class="nav-toggle" id="nav-toggle" aria-controls="site-nav" aria-expanded="false">Menu</button>
-      <nav class="site-nav" id="site-nav" aria-label="Primary">
-        <a href="/" class="nav-link {% if ep == 'index' %}active{% endif %}">Home</a>
-
-        <div class="nav-group {% if monitoring_active %}active{% endif %}" data-nav-group>
-          <button type="button" class="nav-group-label" aria-expanded="false" aria-controls="nav-monitoring" id="nav-monitoring-btn">Monitoring</button>
-          <div class="nav-submenu" id="nav-monitoring" role="group" aria-labelledby="nav-monitoring-btn" hidden>
-            <a href="/map" class="{% if ep == 'map_page' %}active{% endif %}">Map</a>
-            <a href="/sites" class="{% if ep in ('sites_page', 'site_detail_page', 'site_edit', 'site_new') %}active{% endif %}">Sites</a>
-            <a href="/explore" class="{% if ep == 'explore_page' %}active{% endif %}">Charts</a>
-            <a href="/scores" class="{% if ep == 'scores_page' %}active{% endif %}">Biology scores</a>
-          </div>
+      <button type="button" class="icon-btn sidebar-close" id="sidebar-close" aria-label="Close menu">{{ ic.icon('close') }}</button>
+    </div>
+    <nav class="side-nav" aria-label="Primary">
+      {% for section, links in nav %}
+        {% set visible = links|rejectattr(4)|list if public_demo_mode else links %}
+        {% if visible %}
+        <div class="side-section">
+          {% if section %}<p class="side-heading">{{ section }}</p>{% endif %}
+          <ul>
+            {% for label, href, icon_name, active, staff in visible %}
+            <li><a href="{{ href }}" class="side-link{% if active %} active{% endif %}"{% if active %} aria-current="page"{% endif %}>{{ ic.icon(icon_name) }}<span>{{ label }}</span></a></li>
+            {% endfor %}
+          </ul>
         </div>
-
-        <div class="nav-group {% if data_active %}active{% endif %}" data-nav-group>
-          <button type="button" class="nav-group-label" aria-expanded="false" aria-controls="nav-data" id="nav-data-btn">Data</button>
-          <div class="nav-submenu" id="nav-data" role="group" aria-labelledby="nav-data-btn" hidden>
-            {% if not public_demo_mode %}
-            <a href="/data" class="{% if ep in ('data_browser_page', 'data_table_page') %}active{% endif %}">Browse tables</a>
-            <a href="/data/ask" class="{% if ep == 'data_ask_page' %}active{% endif %}">Ask the data</a>
-            {% endif %}
-            <a href="/export" class="{% if ep == 'export_page' %}active{% endif %}">Export</a>
-          </div>
-        </div>
-
-        <a href="/qa" class="nav-link {% if quality_active %}active{% endif %}">Quality</a>
-
-        {% if not public_demo_mode %}
-        <div class="nav-group {% if operations_active %}active{% endif %}" data-nav-group>
-          <button type="button" class="nav-group-label" aria-expanded="false" aria-controls="nav-ops" id="nav-ops-btn">Operations</button>
-          <div class="nav-submenu" id="nav-ops" role="group" aria-labelledby="nav-ops-btn" hidden>
-            <a href="/volunteers" class="{% if ep.startswith('volunteer') %}active{% endif %}">Volunteers</a>
-            <a href="/reports/training" class="{% if ep == 'report_training' or ep.startswith('training') %}active{% endif %}">Training compliance</a>
-            <a href="/reports/assignments" class="{% if ep == 'report_assignments' %}active{% endif %}">Site assignments</a>
-            <a href="/equipment" class="{% if ep.startswith('equipment') or ep == 'meter_test_new' %}active{% endif %}">Equipment</a>
-          </div>
-        </div>
-        <a href="/imports" class="nav-link {% if season_active %}active{% endif %}">Season files</a>
         {% endif %}
+      {% endfor %}
+    </nav>
+    <div class="sidebar-foot">
+      <ul>
+        <li><a href="/methods" class="side-link side-link-quiet{% if ep.startswith('method') %} active{% endif %}">{{ ic.icon('book') }}<span>Methods</span></a></li>
+        <li><a href="/data-pipeline" class="side-link side-link-quiet{% if ep == 'data_pipeline_page' %} active{% endif %}">{{ ic.icon('flow') }}<span>How data is processed</span></a></li>
+        <li><a href="/about" class="side-link side-link-quiet{% if ep == 'about_page' %} active{% endif %}">{{ ic.icon('info') }}<span>About &amp; data use</span></a></li>
         {% if staff_auth_enabled and staff_signed_in %}
-        <a href="/logout" class="nav-link">Sign out</a>
+        <li><a href="/logout" class="side-link side-link-quiet">{{ ic.icon('logout') }}<span>Sign out</span></a></li>
         {% endif %}
-      </nav>
+      </ul>
       <div id="conn-status" class="conn-status" data-status="unknown" role="status" aria-live="polite">
         <span class="conn-status-dot" aria-hidden="true"></span>
-        <span class="conn-status-label">Checking…</span>
+        <span class="conn-status-label">Checking connection…</span>
       </div>
     </div>
-  </header>
+  </aside>
+  <div class="sidebar-scrim" id="sidebar-scrim" hidden></div>
 
-  {% if read_only_mode or public_demo_mode %}
-  <div class="read-only-banner" role="status">
-    {% if public_demo_mode and read_only_mode %}
-    <span class="read-only-banner-label">Public demo</span>
-    <span class="read-only-banner-detail">Read-only · staff operational areas hidden</span>
-    {% elif read_only_mode %}
-    <span class="read-only-banner-label">Read-only demo</span>
-    <span class="read-only-banner-detail">Data entry and editing are disabled.</span>
-    {% else %}
-    <span class="read-only-banner-label">Public demo</span>
-    <span class="read-only-banner-detail">Staff operational areas are hidden.</span>
+  <div class="app-main">
+    <header class="topbar">
+      <button type="button" class="icon-btn nav-toggle" id="nav-toggle" aria-controls="sidebar" aria-expanded="false" aria-label="Open menu">{{ ic.icon('menu') }}</button>
+      <a href="/" class="logo logo-compact" aria-label="StreamWatch home"><span class="logo-name">StreamWatch</span></a>
+      <button type="button" class="search-trigger" id="search-trigger" aria-haspopup="dialog" aria-controls="search-dialog">
+        {{ ic.icon('search') }}<span class="search-trigger-text">Search sites, streams, {% if not public_demo_mode %}volunteers, {% endif %}parameters…</span>
+        <kbd class="search-kbd" aria-hidden="true"><span class="kbd-mod">⌘</span>K</kbd>
+      </button>
+    </header>
+
+    {% if read_only_mode or public_demo_mode %}
+    <div class="read-only-banner" role="status">
+      {% if public_demo_mode and read_only_mode %}
+      <span class="read-only-banner-label">Public demo</span>
+      <span class="read-only-banner-detail">Read-only · staff areas hidden</span>
+      {% elif read_only_mode %}
+      <span class="read-only-banner-label">Read-only</span>
+      <span class="read-only-banner-detail">Data entry and editing are turned off.</span>
+      {% else %}
+      <span class="read-only-banner-label">Public demo</span>
+      <span class="read-only-banner-detail">Staff areas are hidden.</span>
+      {% endif %}
+    </div>
     {% endif %}
+
+    <main class="main" id="main" tabindex="-1">
+      {% block content %}{% endblock %}
+    </main>
   </div>
-  {% endif %}
 
-
-  <main class="main">
-    {% block content %}{% endblock %}
-  </main>
-
-  <footer class="footer">
-    <div class="footer-inner">
-      <div>
-        <span class="footer-brand">StreamWatch</span>
-        <span class="footer-tagline">Water quality monitoring data</span>
-      </div>
-      <nav class="footer-links" aria-label="Reference">
-        <a href="/methods">Methods</a>
-        <a href="/data-pipeline">How data is processed</a>
-        <a href="/about">About &amp; data use</a>
-      </nav>
-    </div>
-  </footer>
+  <dialog class="search-dialog" id="search-dialog" aria-label="Search">
+    <form method="dialog" class="search-box" role="search" onsubmit="return false">
+      {{ ic.icon('search', 'icon search-box-icon') }}
+      <input type="search" id="search-input" placeholder="Search sites, streams, {% if not public_demo_mode %}volunteers, meters, tables, {% endif %}parameters…"
+             autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="search-results" aria-autocomplete="list">
+      <kbd class="search-kbd search-esc">Esc</kbd>
+    </form>
+    <div class="search-results" id="search-results" role="listbox" aria-label="Results"></div>
+    <p class="search-hint" id="search-hint">Try a site code (<kbd>AC5</kbd>), a stream (<kbd>Stony Brook</kbd>), {% if not public_demo_mode %}a person, {% endif %}or a site and parameter together (<kbd>AC5 nitrate</kbd>). <span class="search-hint-keys"><kbd>↑</kbd><kbd>↓</kbd> to move, <kbd>Enter</kbd> to open.</span></p>
+  </dialog>
 
   {% block scripts %}{% endblock %}
   <script>
@@ -117,97 +138,35 @@
       fetch('/health').then(function(r) {
         var ok = r.ok;
         el.setAttribute('data-status', ok ? 'ok' : 'degraded');
-        if (label) label.textContent = ok ? 'Data available' : 'Data unavailable';
+        if (label) label.textContent = ok ? 'Database connected' : 'Database unreachable';
       }).catch(function() {
         el.setAttribute('data-status', 'degraded');
-        if (label) label.textContent = 'Data unavailable';
+        if (label) label.textContent = 'Database unreachable';
       });
     }
     loadHealth();
     setInterval(loadHealth, 60000);
 
-    /* Mobile nav + accessible submenu toggles */
-    var nav = document.getElementById('site-nav');
+    /* Sidebar drawer on small screens */
+    var sidebar = document.getElementById('sidebar');
     var toggle = document.getElementById('nav-toggle');
-    var groups = Array.prototype.slice.call(document.querySelectorAll('[data-nav-group]'));
-
-    function closeAllGroups(except) {
-      groups.forEach(function(g) {
-        if (except && g === except) return;
-        g.classList.remove('is-open');
-        var btn = g.querySelector('.nav-group-label');
-        var menu = g.querySelector('.nav-submenu');
-        if (btn) btn.setAttribute('aria-expanded', 'false');
-        if (menu) menu.hidden = true;
-      });
+    var closeBtn = document.getElementById('sidebar-close');
+    var scrim = document.getElementById('sidebar-scrim');
+    function setDrawer(open) {
+      if (!sidebar) return;
+      sidebar.classList.toggle('is-open', open);
+      document.body.classList.toggle('drawer-open', open);
+      if (scrim) scrim.hidden = !open;
+      if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) { var first = sidebar.querySelector('a'); if (first) first.focus(); }
+      else if (toggle && document.activeElement && sidebar.contains(document.activeElement)) toggle.focus();
     }
-
-    function setGroupOpen(group, open) {
-      var btn = group.querySelector('.nav-group-label');
-      var menu = group.querySelector('.nav-submenu');
-      if (!btn || !menu) return;
-      group.classList.toggle('is-open', open);
-      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-      menu.hidden = !open;
-    }
-
-    if (toggle && nav) {
-      toggle.addEventListener('click', function() {
-        var open = !nav.classList.contains('is-open');
-        nav.classList.toggle('is-open', open);
-        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-        if (!open) closeAllGroups();
-      });
-    }
-
-    groups.forEach(function(group) {
-      var btn = group.querySelector('.nav-group-label');
-      if (!btn) return;
-      btn.addEventListener('click', function(e) {
-        e.preventDefault();
-        var willOpen = !group.classList.contains('is-open');
-        closeAllGroups(group);
-        setGroupOpen(group, willOpen);
-      });
-      btn.addEventListener('keydown', function(e) {
-        if (e.key === 'ArrowDown') {
-          e.preventDefault();
-          setGroupOpen(group, true);
-          var first = group.querySelector('.nav-submenu a');
-          if (first) first.focus();
-        } else if (e.key === 'Escape') {
-          setGroupOpen(group, false);
-          btn.focus();
-        }
-      });
-      var links = group.querySelectorAll('.nav-submenu a');
-      links.forEach(function(link) {
-        link.addEventListener('keydown', function(e) {
-          if (e.key === 'Escape') {
-            e.preventDefault();
-            setGroupOpen(group, false);
-            btn.focus();
-          }
-        });
-      });
-    });
-
-    document.addEventListener('click', function(e) {
-      if (!e.target.closest('[data-nav-group]') && !e.target.closest('.nav-toggle')) {
-        closeAllGroups();
-      }
-    });
+    if (toggle) toggle.addEventListener('click', function() { setDrawer(true); });
+    if (closeBtn) closeBtn.addEventListener('click', function() { setDrawer(false); });
+    if (scrim) scrim.addEventListener('click', function() { setDrawer(false); });
     document.addEventListener('keydown', function(e) {
-      if (e.key === 'Escape') {
-        closeAllGroups();
-        if (nav && toggle && nav.classList.contains('is-open')) {
-          nav.classList.remove('is-open');
-          toggle.setAttribute('aria-expanded', 'false');
-          toggle.focus();
-        }
-      }
+      if (e.key === 'Escape' && sidebar && sidebar.classList.contains('is-open')) setDrawer(false);
     });
-
   })();
   </script>
 </body>

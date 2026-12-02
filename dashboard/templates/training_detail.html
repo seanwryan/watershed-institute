@@ -22,7 +22,7 @@
     <div class="snapshot-grid">
       <div>
         <span class="muted" style="font-size:0.75rem;font-weight:600;letter-spacing:0.04em;">DATE</span>
-        <span class="snapshot-value">{{ session.training_date or '—' }}</span>
+        <span class="snapshot-value">{{ session.training_date|fdate }}</span>
       </div>
       <div>
         <span class="muted" style="font-size:0.75rem;font-weight:600;letter-spacing:0.04em;">TRAINER</span>
@@ -61,7 +61,7 @@
           <tr>
             <td><a href="/volunteers/{{ a.volunteer_id }}">{{ a.name }}</a></td>
             <td>{{ a.status or '—' }}</td>
-            <td>{{ a.expiration_date or '—' }}</td>
+            <td>{{ a.expiration_date|fdate }}</td>
           </tr>
           {% endfor %}
         </tbody>

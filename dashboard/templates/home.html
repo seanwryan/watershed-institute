@@ -92,7 +92,7 @@
           </thead>
           <tbody id="home-activity-tbody">{% for row in recent %}
             <tr><td><a href="{{ url_for('site_detail_page', site_code=row.site_code) }}">{{ row.site_code }}</a></td>
-              <td>{{ row.waterbody_name or '—' }}</td><td class="date">{{ row.last_sample_date or '—' }}</td><td>{{ num(row.visit_count) }}</td></tr>{% endfor %}</tbody>
+              <td>{{ row.waterbody_name or '—' }}</td><td class="date">{{ row.last_sample_date|fdate }}</td><td>{{ num(row.visit_count) }}</td></tr>{% endfor %}</tbody>
         </table>
       </div>
     </div>
@@ -204,7 +204,7 @@
           return '<tr>' +
             '<td><a href="/site/' + encodeURIComponent(row.site_code) + '">' + code + '</a></td>' +
             '<td>' + esc(row.waterbody_name || '—') + '</td>' +
-            '<td>' + esc(row.last_sample_date || '—') + '</td>' +
+            '<td class="date">' + esc(window.SW ? SW.fmtDate(row.last_sample_date) : (row.last_sample_date || '—')) + '</td>' +
             '<td>' + esc(fmtNumber(row.visit_count) || '—') + '</td>' +
             '</tr>';
         }).join('');
@@ -264,7 +264,7 @@
         var ll = L.latLng(lat, lng);
         var m = L.marker(ll).addTo(map);
         var label = s.site_code + (s.waterbody_name ? ' – ' + s.waterbody_name : '');
-        var last = s.last_sample_date ? 'Last sample: ' + s.last_sample_date : '';
+        var last = s.last_sample_date ? 'Last sample: ' + (window.SW ? SW.fmtDate(s.last_sample_date) : s.last_sample_date) : '';
         m.bindPopup(
           '<a href="/site/' + encodeURIComponent(s.site_code) + '">' + label + '</a>' +
           (last ? '<br><span class="muted">' + last + '</span>' : '')

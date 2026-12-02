@@ -24,7 +24,7 @@
     <p>{{ total }} matching records. {% if batch_id %}Page {{ page }}, up to 50 records per page.{% else %}Showing the first 50; save the source to browse and review all records.{% endif %}</p>
     {% for row in rows %}
     <article class="panel"><h3>{{ row.sheet }} · row {{ row.source_row }}</h3>
-      <p><strong>{{ row.site_code or row.sample_identifier or 'Identifier needs review' }}</strong> · {{ row.sample_date or 'Date needs review' }}{% if batch_id %} · {{ row.decision|capitalize }}{% endif %}</p>
+      <p><strong>{{ row.site_code or row.sample_identifier or 'Identifier needs review' }}</strong> · {{ row.sample_date|fdate('Date needs review') }}{% if batch_id %} · {{ row.decision|capitalize }}{% endif %}</p>
       {% if row.issues %}<ul>{% for issue in row.issues %}<li>{{ issue }}</li>{% endfor %}</ul>{% endif %}
       {% for label,value in row.annotations.items() %}<p><strong>{{ label }}:</strong> {{ value }}</p>{% endfor %}
       {% for name,value in row.parameters.items() %}<p><strong>{{ name }}:</strong> {{ value.raw if value.raw is not none else ('Saved result unavailable' if value.formula else 'Not recorded') }} · {{ value.unit }} · {{ value.state|replace('_',' ') }}{% if value.formula %} · calculated source cell{% endif %}</p>{% endfor %}
@@ -33,7 +33,7 @@
       </details>
       {% if batch_id %}
         {% if row.reviewer %}<p>Latest review by {{ row.reviewer }}: {{ row.reason }} (revision {{ row.revision }})</p>{% endif %}
-        {% if row.history %}<details><summary>Review history</summary>{% for event in row.history %}<p>{{ event.created_at }} · {{ event.reviewer }} · {{ event.decision }}: {{ event.reason }}</p>{% endfor %}</details>{% endif %}
+        {% if row.history %}<details><summary>Review history</summary>{% for event in row.history %}<p>{{ event.created_at|fdatetime }} · {{ event.reviewer }} · {{ event.decision }}: {{ event.reason }}</p>{% endfor %}</details>{% endif %}
         {% if not read_only_mode %}<form method="post" action="{{ url_for('imports_bact_source_decision',batch_id=batch_id,observation_id=row.id) }}" class="stack-form">
           <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="revision" value="{{ row.revision }}">
           <input type="hidden" name="page" value="{{ page }}"><input type="hidden" name="sheet" value="{{ sheet }}"><input type="hidden" name="filter_decision" value="{{ decision }}">

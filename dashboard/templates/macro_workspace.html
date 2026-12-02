@@ -10,14 +10,14 @@
     <span class="breadcrumb-sep" aria-hidden="true">/</span>
     <a href="/site/{{ visit.site_code }}">{{ visit.site_code }}</a>
     <span class="breadcrumb-sep" aria-hidden="true">/</span>
-    <a href="/visits/{{ visit.visit_id }}">Visit {{ visit.sample_date }}</a>
+    <a href="/visits/{{ visit.visit_id }}">Visit {{ visit.sample_date|fdate }}</a>
     <span class="breadcrumb-sep" aria-hidden="true">/</span>
     <span aria-current="page">Macroinvertebrates</span>
   </nav>
 
   <header class="site-header-block">
     <h1>Macroinvertebrate observations</h1>
-    <p class="page-subtitle">{{ visit.site_code }} · {{ visit.sample_date }}</p>
+    <p class="page-subtitle">{{ visit.site_code }} · {{ visit.sample_date|fdate }}</p>
     <p class="site-kicker">Organism counts for this visit. Biology scores come from the reviewed StreamWatch dataset and are not recalculated when counts change.</p>
   </header>
 

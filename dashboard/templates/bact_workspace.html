@@ -19,7 +19,7 @@
   <section class="panel"><h2>2. Review saved seasons</h2>
     <p>Source review is separate from accepting measurements into monitoring records. A reviewed source record is not automatically suitable for analysis.</p>
     {% if not available %}<p>Saved-source storage is not available yet. You can inspect files now; saving will become available when storage is set up.</p>{% endif %}
-    {% for item in history %}<article><h3><a href="{{ url_for('imports_bact_source_batch',batch_id=item.id) }}">{{ item.filename }}</a></h3><p>{{ item.summary.row_count }} source records · saved {{ item.created_at }}</p></article>
+    {% for item in history %}<article><h3><a href="{{ url_for('imports_bact_source_batch',batch_id=item.id) }}">{{ item.filename }}</a></h3><p>{{ item.summary.row_count }} source records · saved {{ item.created_at|fdatetime }}</p></article>
     {% else %}<p class="muted">No saved seasons to display.</p>{% endfor %}
   </section>
 </div>

@@ -99,7 +99,7 @@
               {% for r in rows %}
               <tr>
                 <td>{{ r.site_code }}</td>
-                <td data-sort-value="{{ r.sample_date }}">{{ r.sample_date }}</td>
+                <td class="date" data-sort-value="{{ r.sample_date }}">{{ r.sample_date|fdate }}</td>
                 <td>{{ 'Yes' if r.has_chemistry else 'No' }}</td>
                 <td>{{ 'Yes' if r.has_bacteria else 'No' }}</td>
                 <td>{{ 'Yes' if r.has_habitat else 'No' }}</td>

@@ -80,7 +80,7 @@ def test_page_and_csv_preserve_filters_escape_and_scope():
     with patch('dashboard.app.get_db',return_value=c),patch('dashboard.app.qr.review_rows',return_value=([row],210)) as query:
         r=client.get('/qa/review?site_code=AC1&condition=Outlier&flag_type=Suspect&parameter=water_temp_c&page=2')
         assert r.status_code==200
-        assert 'href="/qa" class="nav-link active"' in r.text
+        assert 'href="/qa/review" class="side-link active"' in r.text
         assert '&lt;script&gt;note&lt;/script&gt;' in r.text and '<script>note</script>' not in r.text
         assert 'data-sort-value="0"' in r.text and '/visits/12#chemical-7' in r.text
         assert 'page=3' in r.text and 'page=1' in r.text

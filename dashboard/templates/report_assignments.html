@@ -93,8 +93,8 @@
               <td><a href="/site/{{ r.site_code }}">{{ r.site_code }}</a></td>
               <td>{{ r.waterbody_name or '—' }}</td>
               <td>{{ r.role_name or '—' }}</td>
-              <td data-sort-value="{{ r.start_date or '' }}">{{ r.start_date or '—' }}</td>
-              <td data-sort-value="{{ r.end_date or '' }}">{{ r.end_date or '—' }}</td>
+              <td data-sort-value="{{ r.start_date or '' }}">{{ r.start_date|fdate }}</td>
+              <td data-sort-value="{{ r.end_date or '' }}">{{ r.end_date|fdate }}</td>
               <td>{{ r.assignment_status }}</td>
             </tr>
             {% endfor %}

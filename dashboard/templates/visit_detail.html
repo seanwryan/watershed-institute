@@ -1,8 +1,11 @@
 {% extends "base.html" %}
-{% block title %}StreamWatch – {% if visit %}Visit {{ visit.site_code }} {{ visit.sample_date }}{% else %}Visit{% endif %}{% endblock %}
+{% block title %}StreamWatch – {% if visit %}Visit {{ visit.site_code }} {{ visit.sample_date|fdate }}{% else %}Visit{% endif %}{% endblock %}
 {% block content %}
+{% from "_state.html" import state %}
 <div class="page-monitoring page-ops visit-workspace">
-  {% if error %}
+  {% if error and not visit %}
+  {{ state("We couldn't find that visit", "It may have been deleted, or the link may be mistyped. Open a site to see all of its visits.", code="Visit not found", actions=[("Browse sites", "/sites")]) }}
+  {% elif error %}
   <div class="alert alert-error" role="alert">{{ error }}</div>
   {% elif visit %}
   <nav class="breadcrumb" aria-label="Breadcrumb">
@@ -10,7 +13,7 @@
     <span class="breadcrumb-sep" aria-hidden="true">/</span>
     <a href="/site/{{ visit.site_code }}">{{ visit.site_code }}</a>
     <span class="breadcrumb-sep" aria-hidden="true">/</span>
-    <span aria-current="page">Visit {{ visit.sample_date }}</span>
+    <span aria-current="page">Visit {{ visit.sample_date|fdate }}</span>
   </nav>
 
   {% if notice %}
@@ -22,7 +25,7 @@
     <p class="page-subtitle">{{ visit.waterbody_name or 'Waterbody not recorded' }}</p>
     <p class="site-kicker">Sampling visit workspace</p>
     <div class="site-meta-row">
-      <span class="badge badge-success">{{ visit.sample_date }}</span>
+      <span class="badge badge-success">{{ visit.sample_date|fdate }}</span>
       {% if visit.method_name %}<span class="site-meta-item">{{ visit.method_name }}</span>{% endif %}
       {% if visit.sample_code %}<span class="site-meta-item">{{ visit.sample_code }}</span>{% endif %}
     </div>
@@ -44,7 +47,7 @@
         {% endif %}
         <div>
           <dt>Sample date</dt>
-          <dd>{{ visit.sample_date }}</dd>
+          <dd>{{ visit.sample_date|fdate }}</dd>
         </div>
         {% if visit.sample_time %}
         <div>

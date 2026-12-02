@@ -1,0 +1,13 @@
+{# Friendly full-page message for "not found", errors and empty pages. #}
+{% macro state(title, message, code=None, actions=[], show_search=True) -%}
+<section class="state" role="status">
+  <svg class="state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12c2.5-3 4.5-3 7 0s4.5 3 7 0 3.5-2 4-2M3 17c2.5-3 4.5-3 7 0s4.5 3 7 0 3.5-2 4-2M12 3v5"/></svg>
+  {% if code %}<p class="state-code">{{ code }}</p>{% endif %}
+  <h1>{{ title }}</h1>
+  <p>{{ message }}</p>
+  <div class="state-actions">
+    {% for label, href in actions %}<a class="{{ 'btn-primary' if loop.first else 'btn-secondary' }}" href="{{ href }}">{{ label }}</a>{% endfor %}
+    {% if show_search %}<button type="button" class="btn-secondary" onclick="document.getElementById('search-trigger').click()">Search StreamWatch</button>{% endif %}
+  </div>
+</section>
+{%- endmacro %}

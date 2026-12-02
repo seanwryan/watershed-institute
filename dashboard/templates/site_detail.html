@@ -77,7 +77,7 @@
     <div class="table-wrap"><table class="data-table site-report-table">
       <thead><tr><th scope="col">Date</th><th scope="col">NJIS</th><th scope="col">HGMI</th><th scope="col">CPMI</th></tr></thead>
       <tbody>{% for b in report.bugs %}<tr>
-        <td>{{ b.date }}</td>
+        <td>{{ b.date|fdate }}</td>
         <td>{% if b.njis is not none %}{{ '%.1f'|format(b.njis) }}{% if b.njis_rating %} <span class="rating rating-{{ b.njis_rating|lower }}">{{ b.njis_rating }}</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
         <td>{% set hg = b.hgmi_genus if b.hgmi_genus is not none else b.hgmi_family %}{% if hg is not none %}{{ '%.1f'|format(hg) }}{% if b.hgmi_rating %} <span class="rating rating-{{ b.hgmi_rating|lower }}">{{ b.hgmi_rating }}</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
         <td>{% if b.cpmi is not none %}{{ '%.1f'|format(b.cpmi) }}{% if b.cpmi_rating %} <span class="rating rating-{{ b.cpmi_rating|lower }}">{{ b.cpmi_rating }}</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>

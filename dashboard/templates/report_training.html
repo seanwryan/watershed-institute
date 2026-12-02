@@ -88,9 +88,9 @@
             <tr>
               <td><a href="/volunteers/{{ r.volunteer_id }}">{{ r.volunteer_name }}</a></td>
               <td>{{ r.training_type or '—' }}</td>
-              <td data-sort-value="{{ r.training_date or '' }}">{{ r.training_date or '—' }}</td>
+              <td data-sort-value="{{ r.training_date or '' }}">{{ r.training_date|fdate }}</td>
               <td>{{ r.attendance_status or '—' }}</td>
-              <td data-sort-value="{{ r.expiration_date or '' }}">{{ r.expiration_date or '—' }}</td>
+              <td data-sort-value="{{ r.expiration_date or '' }}">{{ r.expiration_date|fdate }}</td>
               <td class="num">{% if r.days_until_expiration is not none %}{{ r.days_until_expiration }}{% else %}—{% endif %}</td>
               <td>{{ r.expiration_status }}</td>
             </tr>

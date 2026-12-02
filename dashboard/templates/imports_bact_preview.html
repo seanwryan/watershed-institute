@@ -131,7 +131,7 @@
                 </div>
                 <div>
                   <dt>Parsed sample date</dt>
-                  <dd>{{ r.parsed_sample_date or "—" }}</dd>
+                  <dd>{{ r.parsed_sample_date|fdate }}</dd>
                 </div>
                 <div>
                   <dt>Site exists</dt>
@@ -157,7 +157,7 @@
                 {% for v in r.exact_visits %}
                 <li>
                   <a href="/visits/{{ v.visit_id }}">Visit {{ v.visit_id }}</a>
-                  · {{ v.sample_date or "—" }}
+                  · {{ v.sample_date|fdate }}
                   · sample code
                   <span class="mono">{{ v.sample_code or "—" }}</span>
                   · day difference 0
@@ -173,7 +173,7 @@
                 {% for v in r.nearby_visits %}
                 <li>
                   <a href="/visits/{{ v.visit_id }}">Visit {{ v.visit_id }}</a>
-                  · {{ v.sample_date or "—" }}
+                  · {{ v.sample_date|fdate }}
                   · sample code
                   <span class="mono">{{ v.sample_code or "—" }}</span>
                   · day difference {{ v.day_offset }}
@@ -223,7 +223,7 @@
                   {{ r.site_code or "—" }}
                   {% endif %}
                 </td>
-                <td data-sort-value="{{ r.sample_date or '' }}">{{ r.sample_date or "—" }}</td>
+                <td data-sort-value="{{ r.sample_date or '' }}">{{ r.sample_date|fdate }}</td>
                 <td class="mono">{{ r.sample_code or "—" }}</td>
                 <td>
                   {% if r.link_visit and r.visit_id %}

@@ -48,7 +48,7 @@
       <div class="table-wrap"><table class="data-table" data-enhance="table" data-search="#review-search" data-count="#review-count">
         <thead><tr><th scope="col">Site</th><th scope="col" data-type="date">Date</th><th scope="col">Record / method</th><th scope="col">Parameter</th><th scope="col" data-type="number">Value</th><th scope="col">Data Condition</th><th scope="col">Flags</th><th scope="col" data-sortable="false">Notes / visit</th></tr></thead>
         <tbody>{% for r in rows %}<tr>
-          <td><a href="/site/{{ r.site_code|urlencode }}">{{ r.site_code }}</a></td><td class="date">{{ r.sample_date }}</td>
+          <td><a href="/site/{{ r.site_code|urlencode }}">{{ r.site_code }}</a></td><td class="date" data-sort-value="{{ r.sample_date }}">{{ r.sample_date|fdate }}</td>
           <td><a href="{{ r.detail_url }}">{{ r.record_label }}</a>{% if r.has_open_note %} <a class="badge badge-warning" href="/visits/{{ r.visit_id }}#review-notes">Open note</a>{% endif %}{% if r.method %}<br>{{ r.method }}{% endif %}{% if r.sample_code %}<br><span class="muted">{{ r.sample_code }}</span>{% endif %}</td>
           <td>{{ r.parameter_label }}</td><td data-sort-value="{{ r.value if r.value is not none else '' }}">{{ r.value_display }}{% if r.unit %} {{ r.unit }}{% endif %}</td>
           <td>{{ (r.condition or 'Not recorded')|replace('_', ' ') }}</td>

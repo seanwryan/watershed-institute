@@ -595,6 +595,8 @@
       paramY.appendChild(new Option(lab, p.id));
     });
     paramY.value = 'dissolved_oxygen_ppm';
+    var presetParam = qs.get('parameter');
+    if (presetParam && paramSelect.querySelector('option[value="' + presetParam + '"]')) paramSelect.value = presetParam;
     if (presetSite && siteSelect.querySelector('option[value="' + presetSite + '"]')) {
       siteSelect.value = presetSite;
     }
