@@ -1,0 +1,189 @@
+"""Review notes, workbook export, site report and Quality hub. No database needed."""
+from __future__ import annotations
+
+import io
+from datetime import date
+from decimal import Decimal
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from dashboard import data_tools as dt
+from dashboard import qa_review as qr
+from dashboard.app import THRESHOLDS, app
+
+
+@pytest.fixture(autouse=True)
+def modes(monkeypatch):
+    monkeypatch.setenv("READ_ONLY_MODE", "false")
+    monkeypatch.setenv("PUBLIC_DEMO_MODE", "false")
+    monkeypatch.delenv("STAFF_PASSWORD", raising=False)
+    app.config["TESTING"] = True
+
+
+# ------------------------------------------------------------------ standards
+
+def test_review_standards_match_chart_thresholds():
+    assert qr.STANDARDS == {k: v for k, v in THRESHOLDS.items() if v is not None}
+
+
+def test_show_filter_validated_and_parameterised():
+    with pytest.raises(ValueError):
+        qr.parse_filters({"show": "drop table"})
+    f, _ = qr.parse_filters({"show": "over_standard"})
+    sql, params = qr._query(f)
+    assert "::numeric > %s" in sql and 235 in params and "e_coli_mpn_100ml" in params
+    f, _ = qr.parse_filters({"show": "open_notes"})
+    sql, _ = qr._query(f)
+    assert "record_note n WHERE n.status='open'" in sql
+    assert "has_open_note" in qr._query({})[0]
+
+
+# ---------------------------------------------------------------------- notes
+
+def test_parse_note_target():
+    assert dt.parse_note_target("") == ("visit", None)
+    assert dt.parse_note_target("chemical:12") == ("chemical", 12)
+    for bad in ("site:1", "chemical:x", "chemical:", "volunteer:3", "chemical:1;drop"):
+        with pytest.raises(ValueError):
+            dt.parse_note_target(bad)
+
+
+def test_note_routes_need_the_form_token():
+    client = app.test_client()
+    with patch("dashboard.app.get_db", side_effect=AssertionError("connected")):
+        assert client.post("/notes/add", data={"visit_id": "1", "body": "x"}).status_code == 400
+        assert client.post("/notes/5/resolve").status_code == 400
+
+
+def _client_with_token():
+    client = app.test_client()
+    with client.session_transaction() as s:
+        s["note_csrf"] = "tok"
+    return client
+
+
+def test_note_add_checks_record_is_on_visit_then_inserts():
+    conn = MagicMock(); cur = conn.cursor.return_value
+    cur.fetchone.return_value = None
+    with patch("dashboard.app.get_db", return_value=conn):
+        r = _client_with_token().post("/notes/add", data={"csrf": "tok", "visit_id": "7", "about": "chemical:99", "body": "check"})
+    assert r.status_code == 400 and not conn.commit.called
+    cur.fetchone.return_value = (1,)
+    with patch("dashboard.app.get_db", return_value=conn):
+        r = _client_with_token().post("/notes/add", data={"csrf": "tok", "visit_id": "7", "about": "chemical:99",
+                                                          "body": "  Units mix-up?  ", "author": "Jian"})
+    assert r.status_code == 302 and r.headers["Location"].endswith("/visits/7#review-notes")
+    insert = cur.execute.call_args_list[-1]
+    assert "INSERT INTO record_note" in insert.args[0]
+    assert insert.args[1] == (7, "chemical", 99, "Units mix-up?", "Jian")
+    assert conn.commit.called
+
+
+def test_notes_blocked_in_read_only_and_public_demo(monkeypatch):
+    for env in ("READ_ONLY_MODE", "PUBLIC_DEMO_MODE"):
+        monkeypatch.setenv(env, "true")
+        with patch("dashboard.app.get_db", side_effect=AssertionError("connected")):
+            r = _client_with_token().post("/notes/add", data={"csrf": "tok", "visit_id": "7", "body": "x"})
+        assert r.status_code in (403, 404, 503), env  # public demo hides staff routes (404)
+        monkeypatch.setenv(env, "false")
+
+
+def test_visit_notes_degrade_when_table_missing():
+    cur = MagicMock()
+    def execute(sql, *a):
+        if "FROM record_note" in sql:
+            raise Exception("relation does not exist")
+    cur.execute.side_effect = execute
+    assert dt.load_visit_notes(cur, 1) is None
+
+
+# --------------------------------------------------------------- workbook export
+
+def test_workbook_mappings_match_the_loaders():
+    from etl.chem_recon import CHEM_HEADER_ALIASES
+    from etl.fill_master_gaps import BIO_COLUMNS, HABITAT_COLUMNS
+
+    for header, field in dt.WORKBOOK_CHEM.items():
+        assert header in CHEM_HEADER_ALIASES[field], header
+    assert {h: c for h, (c, _) in BIO_COLUMNS.items()} == dt.WORKBOOK_BIO
+    for header, field in HABITAT_COLUMNS.items():
+        assert dt.WORKBOOK_HABITAT[header] == field
+    for h in list(dt.WORKBOOK_CHEM) + list(dt.WORKBOOK_BIO) + list(dt.WORKBOOK_HABITAT):
+        assert h in dt.WORKBOOK_HEADERS
+    assert len(dt.WORKBOOK_HEADERS) == len(set(dt.WORKBOOK_HEADERS)) == 44
+
+
+def _query_row(kind=1, **cells):
+    chem = [cells.get(f) for f in dt.WORKBOOK_CHEM.values()]
+    bio = [cells.get(f) for f in dt.WORKBOOK_BIO.values()]
+    hab = [cells.get(f) for f in dt.WORKBOOK_HABITAT.values()]
+    return [kind, 1, cells.get("cond"), cells.get("notes"), "CAT: Hanna", "AC1", date(2025, 6, 1), None,
+            *chem, *bio, cells.get("mod"), cells.get("ecoli"), *hab]
+
+
+def test_workbook_row_puts_values_under_the_right_headers():
+    row = dt.workbook_row(_query_row(cond="Outlier; Incomplete", notes="=SUM(A1)", nitrate_ug_l=Decimal("0.2871"),
+                                     ph=Decimal("7.00"), riparian_zone_right=8, ecoli=410))
+    out = dict(zip(dt.WORKBOOK_HEADERS, row))
+    assert out["Data Condition"] == "Outlier; Incomplete"
+    assert out["Notes"] == "'=SUM(A1)"           # spreadsheet formula protection
+    assert out["Nitrate (mg/L)"] == pytest.approx(0.2871) and out["pH"] == 7
+    assert out["Riparian Vegetative Zone - Right"] == 8 and out["E. coli Result"] == 410
+    assert out["NIT4_GL"] is None and out["Site"] == "AC1"
+
+
+def test_workbook_sql_filters_each_branch():
+    sql, params = dt.workbook_sql({"site_code": "AC1", "date_start": "2024-01-01", "date_end": ""})
+    assert sql.count("s.site_code = %s") == 3 and params == ["AC1", "2024-01-01"] * 3
+    assert "AC1" not in sql
+
+
+def test_workbook_csv_opens_in_excel():
+    import csv
+
+    data = dt.build_workbook_csv([_query_row(ph=Decimal("6.5"), notes="°C µS")])
+    assert data.startswith("\ufeff".encode("utf-8"))
+    rows = list(csv.reader(io.StringIO(data.decode("utf-8-sig"))))
+    assert rows[0] == dt.WORKBOOK_HEADERS
+    out = dict(zip(rows[0], rows[1]))
+    assert out["pH"] == "6.5" and out["Date"] == "2025-06-01" and out["Notes"] == "°C µS" and out["NIT4_GL"] == ""
+
+
+def test_workbook_export_is_staff_only_in_public_demo(monkeypatch):
+    monkeypatch.setenv("PUBLIC_DEMO_MODE", "true")
+    with patch("dashboard.app.get_db", side_effect=AssertionError("connected")):
+        assert app.test_client().get("/export/workbook.csv").status_code == 404
+
+
+def test_workbook_export_rejects_bad_dates():
+    with patch("dashboard.app.get_db", side_effect=AssertionError("connected")):
+        assert app.test_client().get("/export/workbook.csv?date_start=nope").status_code == 400
+
+
+# ------------------------------------------------------------- pages render
+
+def test_quality_hub_shows_cards_and_counts():
+    with patch("dashboard.data_tools.quality_counts", return_value={"open_notes": 3, "over_standard": 1234}), \
+         patch("dashboard.app.get_db", return_value=MagicMock()):
+        html = app.test_client().get("/qa").get_data(as_text=True)
+    assert "Review results &amp; notes" in html and "1,234" in html and "show=open_notes" in html
+    assert "qa-flags-table" not in html  # the duplicate flagged-records table is gone
+
+
+def test_site_page_includes_printable_report():
+    report = dict(stats=[dict(key="e_coli_mpn_100ml", label="E. coli", unit="MPN/100 mL", n=50, first=2015, last=2025,
+                              median=Decimal("120"), latest=Decimal("300"), standard=235, over=9, over_recent=4)],
+                  bugs=[dict(date=date(2024, 10, 1), njis=Decimal("18"), njis_rating="Good", hgmi_genus=None,
+                             hgmi_family=None, hgmi_rating=None, cpmi=None, cpmi_rating=None)],
+                  visits=80, first=date(2015, 5, 1), last=date(2025, 9, 1), generated="December 2, 2026")
+    with patch("dashboard.data_tools.site_report", return_value=report), \
+         patch("dashboard.app.get_db", return_value=MagicMock()):
+        html = app.test_client().get("/site/AC1").get_data(as_text=True)
+    assert 'id="site-report"' in html and "9 of 50" in html and "rating-good" in html
+    assert "show=over_standard" in html
+
+
+def test_export_page_offers_workbook_layout():
+    html = app.test_client().get("/export").get_data(as_text=True)
+    assert "Master workbook layout" in html and "/export/workbook.csv" in html
