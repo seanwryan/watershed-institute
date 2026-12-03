@@ -22,14 +22,16 @@ PAGES = [
     ("Map", "map_page", "monitoring map locations"),
     ("Charts", "explore_page", "explore trends graph time series plot compare"),
     ("Biology scores", "scores_page", "macro bugs macroinvertebrate hgmi njis cpmi index bat"),
-    ("Review results", "qa_review_page", "qa review flags data condition notes check"),
-    ("Data quality", "qa_page", "qa quality flags overview over standard exceedance"),
-    ("Data completeness", "report_completeness", "missing gaps coverage"),
-    ("Data audit", "data_audit_page", "audit source files compare reconcile"),
-    ("Edit history", "data_table_page", "changes changelog log who changed edits"),
+    ("Data quality: results", "qa_review_page", "qa review flags data condition notes check quality"),
+    ("Data quality: over a standard", "qa_review_page", "exceedance exceed over standard limit qa"),
+    ("Data quality: open notes", "qa_review_page", "review notes questions open qa"),
+    ("Data quality: completeness", "report_completeness", "missing gaps coverage completeness"),
+    ("Data quality: source audit", "data_audit_page", "audit source files compare reconcile trace"),
+    ("Data quality: edit history", "data_table_page", "changes changelog log who changed edits history"),
     ("Browse tables", "data_browser_page", "database tables schema relationships data browser"),
     ("Ask the data", "data_ask_page", "query question filter"),
-    ("Export", "export_page", "download csv excel workbook wqx"),
+    ("Downloads", "export_page", "export download csv excel workbook wqx"),
+    ("Data Conditions and flags", "methods_page", "definitions data condition flag meaning provisional outlier vocabulary"),
     ("Volunteers", "volunteers_page", "people members contacts"),
     ("Training", "report_training", "training compliance certification"),
     ("Site assignments", "report_assignments", "assignments who samples"),
@@ -39,7 +41,12 @@ PAGES = [
     ("How data is processed", "data_pipeline_page", "pipeline etl processing"),
     ("About & data use", "about_page", "about terms data use license"),
 ]
-PAGE_ARGS = {"Edit history": {"table": "data_change"}}
+PAGE_ARGS = {
+    "Data quality: edit history": {"table": "data_change"},
+    "Data quality: over a standard": {"show": "over_standard"},
+    "Data quality: open notes": {"show": "open_notes"},
+}
+PAGE_ANCHORS = {"Data Conditions and flags": "#data-conditions"}
 
 PARAMETERS = [
     ("water_temp_c", "Water temperature", "temp temperature water"),
@@ -67,14 +74,15 @@ def match_pages(q, public):
     words = _words(q)
     hits = []
     for title, endpoint, extra in PAGES:
-        if public and (endpoint in STAFF_ONLY_ENDPOINTS or title == "Edit history"):
+        if public and (endpoint in STAFF_ONLY_ENDPOINTS or endpoint == "data_table_page"):
             continue
         hay = f"{title} {extra}".lower()
         if all(w in hay for w in words):
             score = 0 if title.lower().startswith(q.lower()) else 1
             hits.append((score, title, endpoint))
     hits.sort()
-    return [dict(title=t, detail="Page", url=url_for(e, **PAGE_ARGS.get(t, {}))) for _, t, e in hits[:LIMIT]]
+    return [dict(title=t, detail="Page", url=url_for(e, **PAGE_ARGS.get(t, {})) + PAGE_ANCHORS.get(t, ""))
+            for _, t, e in hits[:LIMIT]]
 
 
 def match_parameters(q):

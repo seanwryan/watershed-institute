@@ -3933,6 +3933,32 @@ def explore_page():
     return render_template("explore.html")
 
 
+CONDITION_GROUPS = (("quality_status", "Quality status"), ("issues_anomalies", "Data issues"),
+                    ("processing_modifiers", "Processing"))
+
+
+def load_definitions():
+    """Flag and Data Condition codes stored in StreamWatch, for the Methods page; None if unavailable."""
+    conn = None
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT code, description FROM flag_type ORDER BY code")
+        flags = [dict(code=c, description=d or "") for c, d in cur.fetchall()]
+        cur.execute("SELECT code, description, domain FROM data_condition ORDER BY code")
+        conditions = [dict(code=c, description=d or "", domain=g or "") for c, d, g in cur.fetchall()]
+    except Exception:
+        app.logger.exception("definitions unavailable")
+        return None
+    finally:
+        if conn is not None:
+            conn.close()
+    known = {k for k, _ in CONDITION_GROUPS}
+    groups = [(title, [c for c in conditions if c["domain"] == key]) for key, title in CONDITION_GROUPS]
+    groups.append(("Other", [c for c in conditions if c["domain"] not in known]))
+    return dict(flags=flags, groups=[(t, items) for t, items in groups if items])
+
+
 @app.route("/methods")
 def methods_page():
     rows = baseline_rows()
@@ -3964,6 +3990,7 @@ def methods_page():
         chloride_bullets=CHLORIDE_BULLETS,
         analysis_exclusion_note=ANALYSIS_EXCLUSION_NOTE,
         analysis_exclusion_bullets=ANALYSIS_EXCLUSION_BULLETS,
+        definitions=load_definitions(),
     )
 
 
@@ -4068,19 +4095,11 @@ def api_bio_scores():
 
 @app.route("/qa")
 def qa_page():
-    counts = None
-    if not is_public_demo_mode():
-        try:
-            conn = get_db()
-            try:
-                conn.set_session(readonly=True)
-                counts = data_tools.quality_counts(conn.cursor())
-            finally:
-                conn.close()
-        except Exception:  # counts are optional; the cards still link to each tool
-            app.logger.exception("Quality counts unavailable")
-            counts = None
-    return render_template("qa.html", counts=counts)
+    """Data quality is one area with tabs, starting on the results (staff) or completeness (public demo).
+    The flag and Data Condition definitions that used to be here are on the Methods page."""
+    if is_public_demo_mode():
+        return redirect(url_for("report_completeness"))
+    return redirect(url_for("qa_review_page", **request.args))
 
 
 @app.route("/qa/review")
@@ -4115,6 +4134,15 @@ def _qa_review_response(export=False):
                 "result_detection_note", "visit_note", "holding_time_flag", "holding_temp_flag",
             ], qr.csv_cells(rows))
         sites = rq.load_site_options(cur)
+        try:
+            cur.execute("SAVEPOINT tab_counts")
+            counts = data_tools.quality_counts(cur)
+            cur.execute("RELEASE SAVEPOINT tab_counts")
+            if not isinstance(counts, dict):
+                counts = None
+        except psycopg2.Error:
+            cur.execute("ROLLBACK TO SAVEPOINT tab_counts")
+            counts = None
         cur.execute("SELECT code FROM flag_type ORDER BY code")
         flag_types = [r[0] for r in cur.fetchall()]
         cur.execute("SELECT code FROM data_condition ORDER BY code")
@@ -4127,7 +4155,7 @@ def _qa_review_response(export=False):
         )
         conditions += [r[0] for r in cur.fetchall()]
         return render_template("qa_review.html", error=None, filters=filters, rows=rows, show_choices=qr.SHOW_CHOICES,
-                               total=total, page=page, sites=sites, flag_types=flag_types,
+                               total=total, page=page, sites=sites, flag_types=flag_types, counts=counts,
                                conditions=conditions, parameters=qr.PARAMETERS,
                                previous_url=url_for("qa_review_page", **filters, page=page-1) if page > 1 else None,
                                next_url=url_for("qa_review_page", **filters, page=page+1) if page*qr.PAGE_SIZE < total else None,

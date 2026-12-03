@@ -80,7 +80,8 @@ def test_page_and_csv_preserve_filters_escape_and_scope():
     with patch('dashboard.app.get_db',return_value=c),patch('dashboard.app.qr.review_rows',return_value=([row],210)) as query:
         r=client.get('/qa/review?site_code=AC1&condition=Outlier&flag_type=Suspect&parameter=water_temp_c&page=2')
         assert r.status_code==200
-        assert 'href="/qa/review" class="side-link active"' in r.text
+        assert 'href="/qa" class="side-link active"' in r.text
+        assert 'class="qtab is-active"' in r.text  # the "All results" tab of Data quality
         assert '&lt;script&gt;note&lt;/script&gt;' in r.text and '<script>note</script>' not in r.text
         assert 'data-sort-value="0"' in r.text and '/visits/12#chemical-7' in r.text
         assert 'page=3' in r.text and 'page=1' in r.text
@@ -115,14 +116,14 @@ def test_modes_and_no_write_routes(monkeypatch):
     with patch('dashboard.app.get_db',return_value=mock_db()),patch('dashboard.app.qr.review_rows',return_value=([],0)):
         assert client.get('/qa/review').status_code==200
         assert client.get('/qa/review.csv').status_code==200
-        assert 'Review results &amp; notes' in client.get('/qa').text
+        assert client.get('/qa').headers['Location'].endswith('/qa/review')
     monkeypatch.setenv('PUBLIC_DEMO_MODE','true')
     for readonly in ('true','false'):
         monkeypatch.setenv('READ_ONLY_MODE',readonly)
         with patch('dashboard.app.get_db',side_effect=AssertionError('private data accessed')):
             for path in ['/qa/review','/qa/review?site_code=AC1','/qa/review.csv?condition=Outlier']:
                 assert client.get(path).status_code==404
-            assert 'Review results &amp; notes' not in client.get('/qa').text
+            assert client.get('/qa').headers['Location'].endswith('/reports/completeness')
     assert client.post('/qa/review').status_code==405
     assert client.post('/qa/review.csv').status_code==405
     verify_route_classification(app)

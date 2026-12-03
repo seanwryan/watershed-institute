@@ -163,12 +163,22 @@ def test_workbook_export_rejects_bad_dates():
 
 # ------------------------------------------------------------- pages render
 
-def test_quality_hub_shows_cards_and_counts():
+def test_data_quality_is_one_area_with_tabs():
+    client = app.test_client()
+    assert client.get("/qa?site_code=AC1").headers["Location"].endswith("/qa/review?site_code=AC1")
     with patch("dashboard.data_tools.quality_counts", return_value={"open_notes": 3, "over_standard": 1234}), \
+         patch("dashboard.app.qr.review_rows", return_value=([], 0)), \
          patch("dashboard.app.get_db", return_value=MagicMock()):
-        html = app.test_client().get("/qa").get_data(as_text=True)
-    assert "Review results &amp; notes" in html and "1,234" in html and "show=open_notes" in html
-    assert "qa-flags-table" not in html  # the duplicate flagged-records table is gone
+        html = client.get("/qa/review?show=open_notes").get_data(as_text=True)
+        assert "<h1>Data quality</h1>" in html
+        assert 'class="qtab is-active" aria-current="page">Open notes' in html
+        assert "1,234" in html and 'href="/qa/audit"' in html and 'href="/data/data_change"' in html
+        assert 'id="review-show"' not in html  # the tabs replace the Show menu
+        assert '<input type="hidden" name="show" value="open_notes">' in html
+        # A filter narrows the results, so the all-site counts are left off the tabs.
+        html = client.get("/qa/review?show=over_standard&site_code=AC1").get_data(as_text=True)
+        assert "1,234" not in html
+        assert "show=open_notes&amp;site_code=AC1" in html or "site_code=AC1&amp;show=open_notes" in html
 
 
 def test_site_page_includes_printable_report():
@@ -229,3 +239,40 @@ def test_sparkline_scales_points_into_the_box():
 def test_export_page_offers_workbook_layout():
     html = app.test_client().get("/export").get_data(as_text=True)
     assert "Master workbook layout" in html and "/export/workbook.csv" in html
+
+
+def test_downloads_page_lists_every_download(monkeypatch):
+    html = app.test_client().get("/export").get_data(as_text=True)
+    assert "<h1>Downloads</h1>" in html and "Other downloads" in html
+    for href in ("/reports/completeness", "/qa/review", "/data", "/reports/training", "/explore"):
+        assert f'href="{href}"' in html, href
+    monkeypatch.setenv("PUBLIC_DEMO_MODE", "true")
+    html = app.test_client().get("/export").get_data(as_text=True)
+    assert 'href="/qa/review"' not in html and 'href="/reports/training"' not in html
+    assert 'href="/reports/completeness"' in html
+
+
+def test_methods_page_carries_the_definitions():
+    cur = MagicMock()
+    cur.fetchall.side_effect = [[("Exceedance", "Exceeds regulatory threshold")],
+                                [("Provisional", "Not final", "quality_status"), ("Odd", "", None)]]
+    conn = MagicMock()
+    conn.cursor.return_value = cur
+    with patch("dashboard.app.get_db", return_value=conn), \
+         patch("dashboard.app.read_method_rows", return_value=[]):
+        html = app.test_client().get("/methods").get_data(as_text=True)
+    assert 'id="data-conditions"' in html and "Duplicate?" in html
+    assert "Exceeds regulatory threshold" in html
+    assert "Data Conditions: quality status" in html and "Data Conditions: other" in html
+
+
+def test_sidebar_has_one_data_quality_entry(monkeypatch):
+    with patch("dashboard.app.get_db", side_effect=Exception("down")):
+        html = app.test_client().get("/sites").get_data(as_text=True)
+    assert html.count('href="/qa"') == 1 and "Quality overview" not in html and "Edit history" not in html
+    assert ">Downloads<" in html
+    monkeypatch.setenv("PUBLIC_DEMO_MODE", "true")
+    with patch("dashboard.app.get_db", side_effect=Exception("down")):
+        html = app.test_client().get("/sites").get_data(as_text=True)
+    assert 'href="/qa"' in html  # public: Data quality opens on completeness
+    assert app.test_client().get("/qa").headers["Location"].endswith("/reports/completeness")

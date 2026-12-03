@@ -4,13 +4,18 @@
 {% set can_edit = key_cols and not read_only_mode and not public_demo_mode %}
 {% macro record_url(r) -%}{{ url_for('record_edit', table=table, **dict(key_cols|zip_rows(r))) }}{%- endmacro %}
 {% macro sort_url(col, desc) -%}{% set a = dict(base_args) %}{% set _ = a.update({'sort': ('-' if desc else '') ~ col}) %}{% set _ = a.pop('page', none) %}{{ url_for('data_table_page', table=table, **a) }}{%- endmacro %}
+{% from "_quality_tabs.html" import quality_header with context %}
 {% block content %}
 <div class="page-monitoring data-browser page-wide">
+  {% if table == 'data_change' %}
+  {{ quality_header('history', 'Every record added, changed or deleted in the app or by a bulk update: what changed, when, and who made the change.') }}
+  {% else %}
   <nav class="breadcrumb" aria-label="Breadcrumb"><a href="{{ url_for('data_browser_page') }}">Data browser</a> <span aria-hidden="true">/</span> {{ group }} <span aria-hidden="true">/</span> {{ info.label }}</nav>
   <header class="page-header">
     <h1>{{ info.label }}</h1>
     <p class="page-subtitle"><strong>Each row:</strong> {{ info.row }}{% if info.about %} {{ info.about }}{% endif %}</p>
   </header>
+  {% endif %}
 
   {% if parents or children or referenced_by %}
   <section class="panel db-links" aria-label="Connected tables">

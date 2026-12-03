@@ -110,7 +110,7 @@ class StaffUsabilityTests(unittest.TestCase):
         self.assertEqual(cursor.execute.call_count, len(counts) * 2)
 
     def test_reference_and_browse_routes_still_render(self):
-        for route in ("/", "/sites", "/site/AC1", "/explore", "/qa", "/methods", "/data-pipeline", "/scores", "/imports", "/imports/bact", "/imports/hab", "/export", "/volunteers", "/equipment", "/equipment/TEST"):
+        for route in ("/", "/sites", "/site/AC1", "/explore", "/methods", "/data-pipeline", "/scores", "/imports", "/imports/bact", "/imports/hab", "/export", "/volunteers", "/equipment", "/equipment/TEST"):
             self.assertEqual(self.client.get(route).status_code, 200, route)
         html = self.client.get("/methods").get_data(as_text=True)
         self.assertIn('href="/data-pipeline"', html)

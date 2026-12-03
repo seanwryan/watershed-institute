@@ -95,7 +95,7 @@
         <div><dt>Sites</dt><dd>{{ num(sm.sites_total) }}</dd></div>
         <div><dt>Visits</dt><dd>{{ num(sm.sampling_visits) }}</dd></div>
         <div><dt>Chemistry results</dt><dd>{{ num(sm.chemistry_results) }}</dd></div>
-        <div><dt><a href="/qa">Flagged results</a></dt><dd>{{ num(sm.flagged_chemistry_results) }}</dd></div>
+        <div><dt><a href="{{ '/methods#data-conditions' if public_demo_mode else '/qa/review?condition=Flagged' }}">Flagged results</a></dt><dd>{{ num(sm.flagged_chemistry_results) }}</dd></div>
       </dl>
     </section>
   </div>

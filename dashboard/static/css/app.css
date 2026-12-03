@@ -691,3 +691,59 @@ tr.swt-nomatch td { padding: 1.5rem 1rem; text-align: center; color: var(--muted
 .data-table a.row-anchor { color: inherit; text-decoration: none; }
 .data-table tr:hover a.row-anchor, .data-table a.row-anchor:focus-visible { color: var(--link); text-decoration: underline; }
 .swt-csv { display: inline-flex; align-items: center; gap: 0.3rem; }
+
+/* ---------------------------------------------------------- data quality
+   One area with tabs (templates/_quality_tabs.html). */
+.quality-header { margin-bottom: 0.75rem; }
+.quality-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 0.15rem;
+  margin: 0 0 1.25rem;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.quality-tabs::-webkit-scrollbar { display: none; }
+.qtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.6rem 0.85rem;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  text-decoration: none;
+}
+.qtab:hover { color: var(--text); text-decoration: none; background: var(--hover); border-radius: var(--radius) var(--radius) 0 0; }
+.qtab.is-active { color: var(--accent); border-bottom-color: var(--accent); }
+.qtab:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.qtab-count {
+  min-width: 1.4rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: var(--hover);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.qtab-count.has-items { background: var(--warning-soft); color: var(--warning); }
+.qtab.is-active .qtab-count.has-items { background: var(--accent-soft); color: var(--accent); }
+.quality-tabs-sep { flex: 0 0 1px; background: var(--border); margin: 0.55rem 0.4rem; }
+.definition-grid { display: grid; grid-template-columns: minmax(8rem, 12rem) 1fr; gap: 0; margin: 0.5rem 0 1rem; font-size: var(--fs-sm); }
+.definition-grid dt, .definition-grid dd { margin: 0; padding: 0.45rem 0; border-bottom: 1px solid var(--border); }
+.definition-grid dt { font-weight: 600; padding-right: 1rem; }
+.definitions-subtitle { font-size: var(--fs-sm); margin: 1rem 0 0.25rem; color: var(--text); }
+@media (max-width: 640px) { .definition-grid { grid-template-columns: 1fr; } .definition-grid dt { border-bottom: 0; padding-bottom: 0; } }
+
+/* Downloads: the "other downloads" directory. */
+.downloads-more { margin-top: 1.25rem; }
+.downloads-list { list-style: none; margin: 0.75rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: 0 1.5rem; }
+.downloads-list li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.7rem 0; border-bottom: 1px solid var(--border); }
+.downloads-list li > div { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
+.downloads-list .muted { font-size: var(--fs-sm); }
+.downloads-list a { white-space: nowrap; font-size: var(--fs-sm); font-weight: 600; }

@@ -28,15 +28,11 @@
       ('Charts', '/explore', 'chart', ep == 'explore_page', False),
       ('Biology scores', '/scores', 'leaf', ep == 'scores_page', False),
     ]),
-    ('Data quality', [
-      ('Review results', '/qa/review', 'check', ep in ('qa_review_page',), True),
-      ('Quality overview', '/qa', 'gauge', ep in ('qa_page', 'report_completeness', 'data_audit_page'), False),
-      ('Edit history', '/data/data_change', 'history', ep == 'data_table_page' and table_arg == 'data_change', True),
-    ]),
     ('Data', [
+      ('Data quality', '/qa', 'check', ep in ('qa_page', 'qa_review_page', 'report_completeness', 'data_audit_page') or (ep == 'data_table_page' and table_arg == 'data_change'), False),
       ('Browse tables', '/data', 'table', (ep in ('data_browser_page', 'data_table_page') and table_arg != 'data_change') or ep.startswith('record_'), True),
       ('Ask the data', '/data/ask', 'ask', ep == 'data_ask_page', True),
-      ('Export', '/export', 'download', ep == 'export_page' or ep in ('report_sites', 'report_visits', 'report_results'), False),
+      ('Downloads', '/export', 'download', ep == 'export_page' or ep in ('report_sites', 'report_visits', 'report_results'), False),
     ]),
     ('Operations', [
       ('Volunteers', '/volunteers', 'users', ep.startswith('volunteer'), True),

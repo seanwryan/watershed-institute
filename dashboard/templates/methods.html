@@ -122,6 +122,36 @@
     </ul>
   </section>
 
+  <section class="panel definitions-panel" id="data-conditions" aria-labelledby="dc-title">
+    <h2 class="home-panel-title" id="dc-title">Data Conditions and flags</h2>
+    <p class="muted">Flags and Data Conditions mark results for review; they are not automatically errors.</p>
+    <h3 class="definitions-group-title">Watershed source vocabulary (Data Dictionary, Sep&nbsp;9, 2026)</h3>
+    <p class="muted">The tags in use in the raw dataset. They may appear alone or combined with semicolons. A full review of Data Condition tags was completed in August&nbsp;2026.</p>
+    <dl class="definition-grid">
+      <dt>Provisional</dt><dd>Preliminary; has not yet completed final review and may still change.</dd>
+      <dt>Incomplete</dt><dd>Missing key elements or measurements.</dd>
+      <dt>Outlier</dt><dd>Falls well outside the typical range for that parameter or site and has been flagged for review. It is not necessarily wrong, only worth a second look before use.</dd>
+      <dt>Minor Deviation</dt><dd>Small inconsistencies, generally usable as is.</dd>
+      <dt>Flagged</dt><dd>Marked for review because of a potential issue; see the notes where available. Watershed excludes flagged records from analysis.</dd>
+      <dt>Corrected</dt><dd>An identified issue has been found and fixed.</dd>
+      <dt>Erroneous</dt><dd>A physically impossible value (for example pH or conductivity of 0). Unusual but possible values are tagged Outlier instead.</dd>
+      <dt>Duplicate</dt><dd>A repeated entry that adds nothing beyond another record already in the dataset.</dd>
+      <dt>Duplicate?</dt><dd>Appears to repeat another entry, not yet confirmed. A bare Duplicate or Duplicate? tag means the pair is still awaiting reconciliation against the paper field sheets, not a signal for which copy to keep.</dd>
+    </dl>
+    {% if definitions %}
+    <h3 class="definitions-group-title">Codes stored in StreamWatch</h3>
+    <p class="muted">The app’s own lists, including older lookup values such as Accepted or Validated that the Sep&nbsp;9 Dictionary no longer lists. They are not the official Watershed taxonomy; prefer the vocabulary above when reading source wording.</p>
+    {% if definitions.flags %}
+    <h4 class="definitions-subtitle">Result flags</h4>
+    <dl class="definition-grid">{% for f in definitions.flags %}<dt>{{ f.code|replace('_', ' ') }}</dt><dd>{{ f.description or '—' }}</dd>{% endfor %}</dl>
+    {% endif %}
+    {% for title, items in definitions.groups %}
+    <h4 class="definitions-subtitle">Data Conditions: {{ title|lower }}</h4>
+    <dl class="definition-grid">{% for c in items %}<dt>{{ c.code|replace('_', ' ') }}</dt><dd>{{ c.description or '—' }}</dd>{% endfor %}</dl>
+    {% endfor %}
+    {% endif %}
+  </section>
+
   <p class="muted methods-source-line">{{ source_line }}</p>
 </div>
 {% endblock %}

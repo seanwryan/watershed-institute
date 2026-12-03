@@ -1,20 +1,9 @@
 {% extends "base.html" %}
 {% block title %}StreamWatch – Data completeness{% endblock %}
+{% from "_quality_tabs.html" import quality_header with context %}
 {% block content %}
-<div class="page-monitoring page-reporting">
-  <nav class="breadcrumb" aria-label="Breadcrumb">
-    <a href="/qa">Quality</a>
-    <span class="breadcrumb-sep" aria-hidden="true">/</span>
-    <span aria-current="page">Data completeness</span>
-  </nav>
-
-  <header class="page-header">
-    <h1>Data completeness</h1>
-    <p class="page-subtitle">
-      Coverage review of related results for sampling visits. A visit without chemistry or bacteria
-      is not automatically an error—programs and seasons differ.
-    </p>
-  </header>
+<div class="page-monitoring page-reporting page-wide">
+  {{ quality_header('completeness', 'Which visits have chemistry, bacteria, habitat and macroinvertebrate results. A visit without chemistry or bacteria is not automatically an error: programs and seasons differ.') }}
 
   <div class="reporting-layout">
     <aside class="explore-filters panel" aria-label="Filters">

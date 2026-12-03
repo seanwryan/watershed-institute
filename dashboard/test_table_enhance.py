@@ -25,7 +25,7 @@ def test_key_pages_include_enhance():
     pages = [
         "/methods",
         "/sites",
-        "/qa",
+        "/qa/review",
         "/scores",
         "/reports/completeness",
         "/reports/training",

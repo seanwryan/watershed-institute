@@ -1,0 +1,31 @@
+{#- Data quality is one place with tabs: the result views (all, over a standard, open notes),
+    completeness, the source-file audit and the edit history. Import with context:
+      {% from "_quality_tabs.html" import quality_header with context %}
+    keep: result filters (site, dates, parameter…) carried between the result tabs. -#}
+{% macro quality_header(active, subtitle, counts=None, keep=None) %}
+{% set keep = (keep or {})|dictsort|selectattr(1)|list %}
+{% set keep = dict(keep) %}
+{% set tabs = [
+  ('results', 'All results', url_for('qa_review_page', **keep), None, True),
+  ('over_standard', 'Over a standard', url_for('qa_review_page', show='over_standard', **keep), counts.over_standard if counts else None, True),
+  ('open_notes', 'Open notes', url_for('qa_review_page', show='open_notes', **keep), counts.open_notes if counts else None, True),
+  ('completeness', 'Completeness', url_for('report_completeness'), None, False),
+  ('audit', 'Source audit', url_for('data_audit_page'), None, True),
+  ('history', 'Edit history', url_for('data_table_page', table='data_change'), None, True),
+] %}
+{% set shown = tabs|rejectattr(4)|list if public_demo_mode else tabs %}
+{#- Counts cover every site and date, so they are left off while a filter narrows the results. -#}
+{% set show_counts = not keep %}
+<header class="page-header quality-header">
+  <h1>Data quality</h1>
+  {% if subtitle %}<p class="page-subtitle">{{ subtitle }}</p>{% endif %}
+</header>
+{% if shown|length > 1 %}
+<nav class="quality-tabs" aria-label="Data quality views">
+  {% for key, label, href, n, staff in shown %}
+  {% if loop.index == 4 %}<span class="quality-tabs-sep" aria-hidden="true"></span>{% endif %}
+  <a href="{{ href }}" class="qtab{% if key == active %} is-active{% endif %}"{% if key == active %} aria-current="page"{% endif %}>{{ label }}{% if n is number and show_counts %} <span class="qtab-count{% if n %} has-items{% endif %}" title="All sites, all dates">{{ '{:,}'.format(n) }}</span>{% endif %}</a>
+  {% endfor %}
+</nav>
+{% endif %}
+{% endmacro %}

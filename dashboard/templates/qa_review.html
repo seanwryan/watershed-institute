@@ -1,17 +1,20 @@
 {% extends "base.html" %}
 {% block title %}StreamWatch – Review results{% endblock %}
+{% from "_quality_tabs.html" import quality_header with context %}
 {% block content %}
+{% set view = filters.show or 'results' %}
+{% set keep = {} %}{% for k, v in (filters or {}).items() if k != 'show' and v %}{% set _ = keep.update({k: v}) %}{% endfor %}
 <div class="page-monitoring page-reporting page-wide">
-  <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/qa">Data quality</a> / Review results</nav>
-  <header class="page-header"><h1>Review results</h1>
-    <p class="page-subtitle">Inspect stored values, conditions, flags, and notes. Filter to results over a standard or with an open review note.</p></header>
+  {{ quality_header(view, {
+      'results': 'Every stored value with its Data Condition, flags and notes. Click a row for the full record.',
+      'over_standard': 'Results above 31 °C water temperature, 10 mg/L nitrate (as N), or 235 MPN/100 mL E. coli.',
+      'open_notes': 'Results and visits with a question left on them. Resolve a note from its visit page once it’s answered.',
+    }[view], counts=counts, keep=keep) }}
   {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
   <div class="reporting-layout">
     <aside class="explore-filters panel" aria-label="Review filters">
       <form method="get" action="{{ url_for('qa_review_page') }}">
-        <div class="filter-field"><label for="review-show">Show</label><select id="review-show" name="show">
-          {% for value, label in show_choices %}<option value="{{ value }}" {% if filters.show == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
-        </select></div>
+        {% if filters.show %}<input type="hidden" name="show" value="{{ filters.show }}">{% endif %}
         <div class="filter-field"><label for="review-site">Site</label><select id="review-site" name="site_code"><option value="">All sites</option>
           {% for s in sites %}<option value="{{ s.site_code }}" {% if filters.site_code == s.site_code %}selected{% endif %}>{{ s.site_code }}</option>{% endfor %}
         </select></div>
@@ -30,14 +33,13 @@
           <option value="__none__" {% if filters.condition == '__none__' %}selected{% endif %}>Not recorded</option>
           {% for c in conditions %}<option value="{{ c }}" {% if filters.condition == c %}selected{% endif %}>{{ c|replace('_', ' ') }}</option>{% endfor %}
         </select></div>
-        <div class="filter-actions"><button type="submit" class="btn-primary">Update results</button><a href="{{ url_for('qa_review_page') }}">Reset filters</a></div>
+        <div class="filter-actions"><button type="submit" class="btn-primary">Update results</button><a href="{{ url_for('qa_review_page', show=filters.show or none) }}">Reset filters</a></div>
       </form>
       {% if not error %}<p><a class="btn-secondary" href="{{ csv_url }}">Download CSV</a></p>{% endif %}
     </aside>
     <section class="panel table-panel">
       <div class="home-panel-head"><h2 class="home-panel-title">Result values</h2>
         <p class="muted">{{ '{:,}'.format(total) }} matching row{{ '' if total == 1 else 's' }} · Page {{ page }}</p></div>
-      {% if filters.show == 'over_standard' %}<p class="muted export-hint"><strong>Over a standard:</strong> water temperature above 31 °C, nitrate above 10 mg/L, or E. coli above 235 MPN/100 mL.</p>{% endif %}
       <details class="help-toggle">
         <summary>How to read this table</summary>
         <p>Each row shows one stored value, or a record without measurements. Flags and Data Conditions apply to the whole record; they may not identify a particular parameter. Each chemistry package is kept separate. “Not recorded” does not mean accepted. Only stored notes are available; unresolved source wording may be missing.</p>

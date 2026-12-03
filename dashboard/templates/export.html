@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}StreamWatch – Export data{% endblock %}
+{% block title %}StreamWatch – Downloads{% endblock %}
 {% block content %}
-<div class="page-monitoring page-reporting">
+<div class="page-monitoring page-reporting page-wide">
   <header class="page-header">
-    <h1>Export data</h1>
-    <p class="page-subtitle">Download StreamWatch records in the master workbook layout, as a simple CSV, or in WQX style. Choose a site or date range on the left, or leave them blank for everything.</p>
+    <h1>Downloads</h1>
+    <p class="page-subtitle">Every way to get StreamWatch data out. The full exports are below; choose a site or date range on the left, or leave them blank for everything.</p>
   </header>
 
   <div class="export-layout">
@@ -48,6 +48,28 @@
       </section>
     </div>
   </div>
+
+  <section class="panel downloads-more" aria-labelledby="downloads-more-title">
+    <h2 class="home-panel-title" id="downloads-more-title">Other downloads</h2>
+    <p class="muted">Every list in StreamWatch has a CSV button above its table. These are the ones people look for most.</p>
+    {% set more = [
+      ('Sites', 'Every site with its waterbody, habitat type, latest sample and visit count.', '/sites', 'Open sites', False),
+      ('Chart data', 'The values behind any chart, for the sites, parameter and dates you pick.', '/explore', 'Open charts', False),
+      ('Biology scores', 'NJIS, HGMI and CPMI results with their ratings.', '/scores', 'Open biology scores', False),
+      ('A printable site report', 'One page per site with its results, standards and biology, ready to print or save as PDF.', '/sites', 'Choose a site', False),
+      ('Data completeness', 'Which visits have chemistry, bacteria, habitat and macroinvertebrate results.', url_for('report_completeness'), 'Open completeness', False),
+      ('Review results', 'Stored values with their Data Condition, flags and notes, filtered as you choose.', url_for('qa_review_page'), 'Open review', True),
+      ('Any database table', 'Each table in the data browser downloads as a CSV, with your search and filters.', url_for('data_browser_page'), 'Browse tables', True),
+      ('Answers to a question', 'Ask the data builds a filtered list you can download.', url_for('data_ask_page'), 'Ask the data', True),
+      ('Training records', 'Volunteer training and expiration dates.', url_for('report_training'), 'Open training', True),
+      ('Site assignments', 'Who samples where, with roles and dates.', url_for('report_assignments'), 'Open assignments', True),
+    ] %}
+    <ul class="downloads-list">
+      {% for title, about, href, cta, staff in more if not (staff and public_demo_mode) %}
+      <li><div><strong>{{ title }}</strong><span class="muted">{{ about }}</span></div><a href="{{ href }}">{{ cta }} →</a></li>
+      {% endfor %}
+    </ul>
+  </section>
 </div>
 {% endblock %}
 {% block scripts %}

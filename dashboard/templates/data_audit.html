@@ -1,12 +1,9 @@
 {% extends "base.html" %}
 {% block title %}StreamWatch – Data audit{% endblock %}
+{% from "_quality_tabs.html" import quality_header with context %}
 {% block content %}
-<div class="page-monitoring audit-page">
-  <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/qa">Quality</a> <span aria-hidden="true">/</span> Data audit</nav>
-  <header class="page-header">
-    <h1>Data audit</h1>
-    <p class="page-subtitle">Evidence that the database is a faithful, fully accounted-for version of Watershed's source files: every source row is loaded or skipped for a stated reason, every change follows a written rule, and the database is re-checked live each time this page loads.</p>
-  </header>
+<div class="page-monitoring audit-page page-wide">
+  {{ quality_header('audit', "Evidence that the database is a faithful, fully accounted-for version of Watershed's source files: every source row is loaded or skipped for a stated reason, every change follows a written rule, and the database is re-checked live each time this page loads.") }}
 
   <nav class="audit-toc" aria-label="On this page">
     <a href="#reconciliation">Source files vs database</a>

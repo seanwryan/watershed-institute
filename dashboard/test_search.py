@@ -32,7 +32,7 @@ def test_parameters_and_pages_match_plain_words():
     assert [p for p, _ in sr.match_parameters("ecoli")] == ["e_coli_mpn_100ml"]
     with app.test_request_context():
         titles = [p["title"] for p in sr.match_pages("export", public=False)]
-        assert titles == ["Export"]
+        assert titles == ["Downloads"]
         assert "Volunteers" not in [p["title"] for p in sr.match_pages("volunteers", public=True)]
 
 
