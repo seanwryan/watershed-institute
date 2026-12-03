@@ -302,7 +302,7 @@ def _has_reason(cur):
 def describe(cur, ch):
     """One line for a change: what changed, in plain words."""
     table, action = ch["table_name"], ch["action"]
-    _key, noun = RECORDS.get(table, (None, table.replace("_", " "), None))
+    _key, noun, _slug = RECORDS.get(table, (None, table.replace("_", " "), None))
     if action == "insert":
         return f"Added {noun}", []
     if action == "delete":
@@ -374,8 +374,8 @@ def _columns(table):
     return {c for c, _t in SCHEMA.columns.get(table, [])}
 
 
-def undo_problem(cur, ch):
-    """Why this change can't be undone right now, or None. Locks the record."""
+def undo_problem(cur, ch, lock=False):
+    """Why this change can't be undone right now, or None. Locks the record when lock=True."""
     table = ch["table_name"]
     if table not in RECORDS:
         return "Only changes to visits and their results can be undone here."
@@ -384,7 +384,7 @@ def undo_problem(cur, ch):
     latest = _latest_ids(cur, {(table, ch["record_key"])})
     if ch["change_id"] not in latest:
         return "This record has been changed again since. Undo the newer change first."
-    row = load_row(cur, table, ch["record_key"], lock=True)
+    row = load_row(cur, table, ch["record_key"], lock=lock)
     new = {k: v for k, v in (ch["new_values"] or {}).items() if k not in HIDDEN_FROM_HISTORY}
     if ch["action"] == "update":
         if row is None:
@@ -466,7 +466,7 @@ def register(app, get_db):
             ch["what"], ch["parts"] = describe(cur, ch)
             visit_id = visit_of(ch)
             visit = _visit_header(cur, visit_id) if visit_id else None
-            problem = undo_problem(cur, ch)
+            problem = undo_problem(cur, ch, lock=request.method == "POST")
             error = None
             if request.method == "POST" and not problem:
                 _check_csrf()

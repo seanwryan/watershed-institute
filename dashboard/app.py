@@ -103,11 +103,17 @@ def fdate(value, empty="—"):
     return f"{d:%b} {d.day}, {d.year}" if d else str(value)
 
 
+from zoneinfo import ZoneInfo
+_LOCAL_TZ = ZoneInfo("America/New_York")
+
+
 @app.template_filter("fdatetime")
 def fdatetime(value, empty="—"):
     """"Nov 16, 2025, 3:04 PM" for timestamps; plain dates fall back to fdate."""
     if value in (None, ""):
         return empty
+    if isinstance(value, datetime) and value.tzinfo is not None:
+        value = value.astimezone(_LOCAL_TZ)  # database times are UTC; show Eastern
     d, dt = _as_date(value)
     if dt is None:
         return fdate(value, empty)

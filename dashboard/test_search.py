@@ -79,3 +79,8 @@ def test_unknown_page_is_friendly_and_api_stays_json():
     assert r.status_code == 404 and b"find that page" in r.data and b'id="search-dialog"' in r.data
     r = client.get("/api/no-such-thing")
     assert r.status_code == 404 and r.get_json() == {"error": "Not found"}
+
+
+def test_fdatetime_shows_eastern_time_for_utc_timestamps():
+    from datetime import timezone
+    assert fdatetime(datetime(2026, 12, 3, 22, 32, tzinfo=timezone.utc)) == "Dec 3, 2026, 5:32 PM"
