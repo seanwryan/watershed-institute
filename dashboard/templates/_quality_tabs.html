@@ -24,7 +24,7 @@
 <nav class="quality-tabs" aria-label="Data quality views">
   {% for key, label, href, n, staff in shown %}
   {% if loop.index == 4 %}<span class="quality-tabs-sep" aria-hidden="true"></span>{% endif %}
-  <a href="{{ href }}" class="qtab{% if key == active %} is-active{% endif %}"{% if key == active %} aria-current="page"{% endif %}>{{ label }}{% if n is number and show_counts %} <span class="qtab-count{% if n %} has-items{% endif %}" title="All sites, all dates">{{ '{:,}'.format(n) }}</span>{% endif %}</a>
+  <a href="{{ href }}" class="qtab{% if key == active %} is-active{% endif %}"{% if key == active %} aria-current="page"{% endif %}{% if n is number and show_counts %} title="{{ '{:,}'.format(n) }} across all sites and dates"{% endif %}>{{ label }}{% if n is number and show_counts %} <span class="qtab-count{% if n %} has-items{% endif %}">{{ '{:,}'.format(n) }}</span>{% endif %}</a>
   {% endfor %}
 </nav>
 {% endif %}

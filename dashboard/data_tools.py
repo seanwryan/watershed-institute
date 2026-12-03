@@ -1,8 +1,8 @@
 """
 Working-with-the-data tools that live inside existing pages (no new pages):
 
-  * Review notes      visit page panel + Quality > Review filter (/notes/add, /notes/<id>/resolve)
-  * Workbook export   Export page card -> /export/workbook.csv in the ALL DATA column layout
+  * Review notes      visit page panel + Data quality "Open notes" tab (/notes/add, /notes/<id>/resolve)
+  * Workbook export   Downloads page card -> /export/workbook.csv in the ALL DATA column layout
   * Site report       printable summary section on the site page (site_report())
   * Quality hub       counts for open notes and results over a standard (quality_counts())
 """
@@ -255,7 +255,7 @@ def site_report(cur, site_code):
 # --------------------------------------------------------------- quality hub
 
 def quality_counts(cur):
-    """{'open_notes': n|None, 'over_standard': n} for the Quality page cards."""
+    """{'open_notes': n|None, 'over_standard': n} for the Data quality tab counts."""
     over_sql = " UNION ALL ".join(
         f"SELECT count(*) FROM {'bacteria' if k == 'e_coli_mpn_100ml' else 'chemical'} WHERE {k} > %s"
         for k in STANDARDS)

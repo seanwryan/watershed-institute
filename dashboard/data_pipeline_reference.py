@@ -561,7 +561,7 @@ PIPELINE_SECTIONS = [
             "the chemical id; multiple bacteria rows append -B plus the "
             "bacteria id."
         ),
-        "where_it_goes": "Downloadable CSV (Export page)—not an import into StreamWatch.",
+        "where_it_goes": "Downloadable CSV (Downloads page)—not an import into StreamWatch.",
         "skipped": "Empty measurements; this is not a full EPA portal package.",
         "caveats": "Export / preparation only.",
         "technical": {

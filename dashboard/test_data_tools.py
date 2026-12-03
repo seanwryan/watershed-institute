@@ -171,7 +171,7 @@ def test_data_quality_is_one_area_with_tabs():
          patch("dashboard.app.get_db", return_value=MagicMock()):
         html = client.get("/qa/review?show=open_notes").get_data(as_text=True)
         assert "<h1>Data quality</h1>" in html
-        assert 'class="qtab is-active" aria-current="page">Open notes' in html
+        assert 'class="qtab is-active" aria-current="page" title="3 across all sites and dates">Open notes' in html
         assert "1,234" in html and 'href="/qa/audit"' in html and 'href="/data/data_change"' in html
         assert 'id="review-show"' not in html  # the tabs replace the Show menu
         assert '<input type="hidden" name="show" value="open_notes">' in html

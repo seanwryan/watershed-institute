@@ -300,7 +300,7 @@
       <h2 class="home-panel-title" id="visit-notes-title">Review notes</h2>
       <a class="home-panel-action" href="{{ url_for('qa_review_page', show='open_notes') }}">All open notes</a>
     </div>
-    <p class="muted">Questions or comments about this visit's data. Open notes show up in Quality → Review until they're resolved. Notes never change the data.</p>
+    <p class="muted">Questions or comments about this visit's data. Open notes are listed under <a href="/qa/review?show=open_notes">Data quality → Open notes</a> until they're resolved. Notes never change the data.</p>
     {% if review_notes %}
     <ul class="note-list">
       {% for n in review_notes %}

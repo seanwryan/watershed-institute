@@ -283,11 +283,80 @@
     };
   }
 
-  function appendThresholdDataset(datasets, labels, paramId, plan) {
-    if (!plan.drawLine || plan.threshold == null || !labels.length) return;
+  /* Time axis: each sample sits at its real date, visits without a value are left out
+     (so the line never breaks), and labels use the app's date style. */
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function dayMs(d) {
+    var m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : null;
+  }
+  function fmtDay(ms) { var d = new Date(ms); return MONTHS[d.getUTCMonth()] + ' ' + d.getUTCDate() + ', ' + d.getUTCFullYear(); }
+  function toPoints(rows) {
+    return (rows || []).filter(function(r) { return r.value != null && dayMs(r.date) != null; })
+      .map(function(r) { return { x: dayMs(r.date), y: Number(r.value) }; });
+  }
+  function xRange(datasets) {
+    var xs = [];
+    datasets.forEach(function(d) { d.data.forEach(function(p) { xs.push(p.x); }); });
+    return xs.length ? [Math.min.apply(null, xs), Math.max.apply(null, xs)] : null;
+  }
+  function timeChartOptions(yTitle, range) {
+    var o = baseChartOptions('Sample date', yTitle);
+    var span = range ? range[1] - range[0] : 0;
+    var short = span < 200 * 864e5;
+    o.scales.x = Object.assign(o.scales.x, {
+      type: 'linear',
+      min: range ? range[0] : undefined,
+      max: range ? range[1] : undefined,
+      ticks: Object.assign(o.scales.x.ticks, {
+        maxRotation: 0,
+        maxTicksLimit: 8,
+        callback: function(v) {
+          var d = new Date(v);
+          if (span > 730 * 864e5) return String(d.getUTCFullYear());
+          return short ? MONTHS[d.getUTCMonth()] + ' ' + d.getUTCDate() : MONTHS[d.getUTCMonth()] + ' ' + d.getUTCFullYear();
+        }
+      })
+    });
+    // Ticks on calendar boundaries: Jan 1 of each year (every few years on long ranges),
+    // or the 1st of each month on short ones.
+    o.scales.x.afterBuildTicks = function(axis) {
+      if (!range) return;
+      var lo = new Date(range[0]), hi = range[1], ticks = [];
+      if (span > 730 * 864e5) {
+        var years = new Date(hi).getUTCFullYear() - lo.getUTCFullYear();
+        var step = Math.max(1, Math.ceil(years / 7));
+        for (var y = lo.getUTCFullYear() + 1; Date.UTC(y, 0, 1) <= hi; y += step) ticks.push({ value: Date.UTC(y, 0, 1) });
+      } else {
+        var months = Math.round(span / (30.4 * 864e5));
+        var mstep = Math.max(1, Math.ceil(months / 7));
+        for (var d = new Date(Date.UTC(lo.getUTCFullYear(), lo.getUTCMonth() + 1, 1)); d.getTime() <= hi; d.setUTCMonth(d.getUTCMonth() + mstep)) ticks.push({ value: d.getTime() });
+      }
+      if (ticks.length) axis.ticks = ticks;
+    };
+    o.plugins.tooltip.callbacks.title = function(items) { return items.length ? fmtDay(items[0].parsed.x) : ''; };
+    o.interaction = { mode: 'nearest', intersect: false };
+    return o;
+  }
+  function lineDataset(label, points, color) {
+    return {
+      label: label,
+      data: points,
+      borderColor: color,
+      backgroundColor: color,
+      fill: false,
+      tension: 0.1,
+      borderWidth: 2,
+      pointRadius: points.length > 120 ? 0 : 2,
+      pointHoverRadius: 4
+    };
+  }
+
+  function appendThresholdDataset(datasets, range, paramId, plan) {
+    if (!plan.drawLine || plan.threshold == null || !range) return;
     datasets.push({
       label: 'Reference threshold (' + plan.threshold + (P.unit(paramId) ? ' ' + P.unit(paramId) : '') + ')',
-      data: labels.map(function() { return plan.threshold; }),
+      data: [{ x: range[0], y: plan.threshold }, { x: range[1], y: plan.threshold }],
       borderColor: THRESHOLD_COLOR,
       borderWidth: 1.5,
       borderDash: [5, 4],
@@ -419,22 +488,13 @@
         var paramId = data.parameter || paramSelect.value;
         var yLab = P.displayLabel(paramId);
         var datasets = (data.series || []).map(function(s, i) {
-          return {
-            label: s.label,
-            data: s.data.map(function(d) { return d.value; }),
-            borderColor: COMPARE_COLORS[i % COMPARE_COLORS.length],
-            backgroundColor: 'transparent',
-            fill: false,
-            tension: 0.1,
-            pointRadius: 0,
-            borderWidth: 2
-          };
+          return lineDataset(s.label, toPoints(s.data), COMPARE_COLORS[i % COMPARE_COLORS.length]);
         });
-        var labels = (data.series && data.series[0]) ? data.series[0].data.map(function(d) { return d.date; }) : [];
         var allValues = [];
-        datasets.forEach(function(d) { allValues = allValues.concat(d.data); });
+        datasets.forEach(function(d) { allValues = allValues.concat(d.data.map(function(p) { return p.y; })); });
         var threshPlan = thresholdDisplayPlan(paramId, allValues);
-        var hasPoints = datasets.some(function(d) { return d.data.some(function(v) { return v != null; }); });
+        var hasPoints = allValues.length > 0;
+        var range = xRange(datasets);
         var metaParts = [codes.map(siteLabel).join(' · '), yearRangeText()].filter(Boolean);
         if (threshPlan.note) metaParts.push(threshPlan.note);
         updateChartHeader({
@@ -447,12 +507,12 @@
           setStatus('No data available for the selected filters.');
           return;
         }
-        appendThresholdDataset(datasets, labels, paramId, threshPlan);
+        appendThresholdDataset(datasets, range, paramId, threshPlan);
         if (chart) chart.destroy();
         chart = new Chart(document.getElementById('chart'), {
           type: 'line',
-          data: { labels: labels, datasets: datasets },
-          options: baseChartOptions('Sample date', yLab)
+          data: { datasets: datasets },
+          options: timeChartOptions(yLab, range)
         });
         setStatus('');
       }).catch(function() { showErr('Could not load comparison data.'); setStatus(''); if (chart) chart.destroy(); });
@@ -465,14 +525,14 @@
       (dateEnd.value ? '&date_end=' + dateEnd.value : '');
     fetch(url).then(function(r) { if (!r.ok) throw new Error('Could not load chart data'); return r.json(); }).then(function(data) {
       if (data.error) { showErr(data.error + (data.hint ? ' ' + data.hint : '')); setStatus(''); if (chart) chart.destroy(); return; }
-      var labels = data.map(function(d) { return d.date; });
-      var values = data.map(function(d) { return d.value; });
+      var points = toPoints(data);
+      var values = points.map(function(p) { return p.y; });
       var paramId = paramSelect.value;
       var yLab = P.displayLabel(paramId);
       var threshPlan = thresholdDisplayPlan(paramId, values);
-      var hasPoints = values.some(function(v) { return v != null; });
+      var hasPoints = values.length > 0;
       var metaParts = [siteLabel(siteSelect.value), yearRangeText()];
-      if (hasPoints) metaParts.push(values.filter(function(v){return v!=null;}).length + ' values');
+      if (hasPoints) metaParts.push(values.length + ' value' + (values.length === 1 ? '' : 's'));
       if (threshPlan.note) metaParts.push(threshPlan.note);
       updateChartHeader({
         title: P.titleLabel(paramId) + (P.unit(paramId) ? ' (' + P.unit(paramId) + ')' : ''),
@@ -484,22 +544,14 @@
         setStatus('No data available for the selected filters.');
         return;
       }
-      var datasets = [{
-        label: yLab,
-        data: values,
-        borderColor: ACCENT,
-        backgroundColor: 'transparent',
-        fill: false,
-        tension: 0.1,
-        pointRadius: 0,
-        borderWidth: 2
-      }];
-      appendThresholdDataset(datasets, labels, paramId, threshPlan);
+      var datasets = [lineDataset(yLab, points, ACCENT)];
+      var range = xRange(datasets);
+      appendThresholdDataset(datasets, range, paramId, threshPlan);
       if (chart) chart.destroy();
       chart = new Chart(document.getElementById('chart'), {
         type: 'line',
-        data: { labels: labels, datasets: datasets },
-        options: baseChartOptions('Sample date', yLab)
+        data: { datasets: datasets },
+        options: timeChartOptions(yLab, range)
       });
       setStatus('');
     }).catch(function() { showErr('Could not load data.'); setStatus(''); if (chart) chart.destroy(); });
