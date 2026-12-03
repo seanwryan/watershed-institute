@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "_edit_parts.html" import signoff, visit_crumbs %}
+{% block title %}StreamWatch – Undo a change{% endblock %}
+{% block content %}
+<div class="page-monitoring page-ops form-page">
+  {% if visit %}{{ visit_crumbs(visit, 'Undo') }}{% endif %}
+  <header class="page-header">
+    <h1>Undo this change?</h1>
+    <p class="page-subtitle">{{ ch.what }}{% if visit %} on {{ visit.site_code }} · {{ visit.sample_date|fdate }}{% endif %} · {{ ch.changed_at|fdatetime }}{% if ch.changed_by %} by {{ ch.changed_by }}{% endif %}</p>
+  </header>
+  {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+
+  <section class="panel form-shell">
+    {% if ch.reason %}<p><span class="muted">Reason given:</span> {{ ch.reason }}</p>{% endif %}
+    {% if ch.action == 'update' %}
+      <h2 class="form-section-title">Undoing puts back</h2>
+      <table class="change-table">
+        <thead><tr><th scope="col">Field</th><th scope="col">Now</th><th scope="col" class="sr-only">becomes</th><th scope="col">After undo</th></tr></thead>
+        <tbody>
+          {% for p in ch.parts %}
+          <tr><th scope="row">{{ p.label }}</th>
+            <td class="change-old">{% if p.new is none %}<span class="muted">blank</span>{% else %}{{ p.new }}{% endif %}</td>
+            <td class="change-arrow" aria-hidden="true">→</td>
+            <td class="change-new">{% if p.old is none %}<span class="muted">blank</span>{% else %}{{ p.old }}{% endif %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% elif ch.action == 'delete' %}
+      <h2 class="form-section-title">Undoing restores</h2>
+      <dl class="remove-values">{% for v in restored or [] %}<div><dt>{{ v.label }}</dt><dd>{{ v.value }}</dd></div>{% endfor %}</dl>
+    {% else %}
+      <p>Undoing removes the record that was added.</p>
+    {% endif %}
+
+    {% if problem %}
+      <div class="alert alert-warning" role="alert">{{ problem }}</div>
+      {% if visit %}<a class="btn-secondary" href="/visits/{{ visit.visit_id }}#history">Back to the visit</a>{% endif %}
+    {% else %}
+      <form method="post">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        {{ signoff(editor_name, reason_hint='Optional. Saved as "Undo of change #' ~ ch.change_id ~ '" if left blank') }}
+        <div class="form-actions">
+          <button type="submit" class="btn-primary">Undo</button>
+          {% if visit %}<a class="btn-secondary" href="/visits/{{ visit.visit_id }}#history">Cancel</a>{% endif %}
+        </div>
+      </form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_edit_parts.html" import signoff, visit_crumbs %}
+{% block title %}StreamWatch – Delete {{ noun }}{% endblock %}
+{% block content %}
+<div class="page-monitoring page-ops form-page">
+  {{ visit_crumbs(visit, 'Delete ' ~ noun) }}
+  <header class="page-header">
+    <h1>Delete this {{ noun }}?</h1>
+    <p class="page-subtitle">{{ visit.site_code }} · {{ visit.sample_date|fdate }}</p>
+  </header>
+  {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+
+  <section class="panel form-shell">
+    {% if blocked %}
+      <p><strong>This {{ noun }} can't be deleted yet.</strong> It still has:</p>
+      <ul>{% for label, n in blocked %}<li>{{ '{:,}'.format(n) }} {{ label|lower }}</li>{% endfor %}</ul>
+      <p class="muted">Delete those from the visit page first, or keep the {{ noun }}.</p>
+      <a class="btn-secondary" href="/visits/{{ visit.visit_id }}">Back to the visit</a>
+    {% else %}
+      {% if values %}
+      <h2 class="form-section-title">What will be deleted</h2>
+      <dl class="remove-values">
+        {% for v in values %}<div><dt>{{ v.label }}</dt><dd>{{ v.value }}</dd></div>{% endfor %}
+      </dl>
+      {% endif %}
+      {% if flags %}<p class="muted">Its {{ flags }} automated {{ 'flag' if flags == 1 else 'flags' }} will be removed too, and won't come back if you undo.</p>{% endif %}
+      <p>You can undo this from the {{ 'site' if table == 'visit' else 'visit' }} page afterwards. Every value stays in the history.</p>
+      <form method="post">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        {{ signoff(editor_name, reason_hint='e.g. Entered twice; the other copy is correct') }}
+        <div class="form-actions">
+          <button type="submit" class="btn-danger">Delete {{ noun }}</button>
+          <a class="btn-secondary" href="/visits/{{ visit.visit_id }}">Cancel</a>
+        </div>
+      </form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "_edit_parts.html" import signoff, visit_crumbs %}
+{% block title %}StreamWatch – Check your changes{% endblock %}
+{% block content %}
+<div class="page-monitoring page-ops form-page">
+  {{ visit_crumbs(visit, title) }}
+  <header class="page-header">
+    <h1>Check your changes</h1>
+    <p class="page-subtitle">{{ visit.site_code }} · {{ visit.sample_date|fdate }} · {{ noun|capitalize }}. Nothing is saved until you confirm.</p>
+  </header>
+
+  {% if stale %}
+  <div class="alert alert-warning" role="alert">Someone saved a change to this {{ noun }} while you were editing. The list below now compares your version with theirs. Check it before saving.</div>
+  {% endif %}
+  {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+
+  <form class="form-shell panel" method="post" action="{{ action }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="confirm" value="1">
+    <input type="hidden" name="version" value="{{ version }}">
+    {% for k, v in hidden %}<input type="hidden" name="{{ k }}" value="{{ v }}">
+    {% endfor %}
+
+    <section class="form-section" aria-labelledby="review-title">
+      <h2 class="form-section-title" id="review-title">{{ changes|length }} {{ 'change' if changes|length == 1 else 'changes' }}</h2>
+      <table class="change-table">
+        <thead><tr><th scope="col">Field</th><th scope="col">Now</th><th scope="col" class="sr-only">becomes</th><th scope="col">After saving</th></tr></thead>
+        <tbody>
+          {% for c in changes %}
+          <tr>
+            <th scope="row">{{ c.label }}</th>
+            <td class="change-old">{% if c.old is none %}<span class="muted">blank</span>{% else %}{{ c.old }}{% endif %}</td>
+            <td class="change-arrow" aria-hidden="true">→</td>
+            <td class="change-new">{% if c.new is none %}<span class="muted">blank</span>{% else %}{{ c.new }}{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    {% if cond_prompt %}
+    <section class="form-section cond-prompt" aria-labelledby="cond-title">
+      <h2 class="form-section-title" id="cond-title">Update the data condition?</h2>
+      <p>This {{ noun }} is marked <strong>{{ cond_prompt.current.code|condition_name }}</strong>{% if cond_prompt.current.description %} ({{ cond_prompt.current.description|lower }}){% endif %}. If your change fixes the problem, update it here so it leaves the review list.</p>
+      <div class="form-field">
+        <label for="data_condition_id">Data condition after saving</label>
+        <select id="data_condition_id" name="data_condition_id">
+          <option value="{{ cond_prompt.current.data_condition_id }}">Keep {{ cond_prompt.current.code|condition_name }}</option>
+          {% for title, items in condition_groups %}
+          <optgroup label="{{ title }}">
+            {% for c in items if c.data_condition_id != cond_prompt.current.data_condition_id %}
+            <option value="{{ c.data_condition_id }}" {% if cond_prompt.suggested and c.data_condition_id == cond_prompt.suggested.data_condition_id %}selected{% endif %}>{{ c.code|condition_name }}{% if c.description %} — {{ c.description }}{% endif %}</option>
+            {% endfor %}
+          </optgroup>
+          {% endfor %}
+        </select>
+      </div>
+    </section>
+    {% endif %}
+
+    <section class="form-section" aria-label="Who and why">
+      {{ signoff(editor_name, reason) }}
+    </section>
+
+    <div class="form-actions">
+      <button type="submit" class="btn-primary">Save {{ 'this change' if changes|length == 1 else 'these changes' }}</button>
+      <a class="btn-secondary" href="{{ back }}" onclick="if (history.length > 1) { history.back(); return false; }">Back to editing</a>
+      <a class="btn-link" href="/visits/{{ visit.visit_id }}">Cancel</a>
+    </div>
+    <p class="form-help">Saved changes appear in the visit's history, where you can undo them.</p>
+  </form>
+</div>
+{% endblock %}

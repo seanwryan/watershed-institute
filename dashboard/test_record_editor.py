@@ -122,7 +122,7 @@ def test_update_writes_only_changed_columns_and_tags_editor():
     assert r.status_code == 302 and "saved=1" in r.headers["Location"]
     sqls = [c.args[0] for c in cur.execute.call_args_list]
     tag = next(c for c in cur.execute.call_args_list if "streamwatch.editor" in c.args[0])
-    assert tag.args[1] == ("Jian",)
+    assert tag.args[1] == ("Jian", "")  # name, and no reason given
     update = next(c for c in cur.execute.call_args_list if c.args[0].startswith("UPDATE"))
     assert update.args[0] == 'UPDATE "chemical" SET "ph" = %s WHERE "chemical_id" = %s'
     assert update.args[1] == [Decimal("7.2"), 15]

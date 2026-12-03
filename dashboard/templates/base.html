@@ -107,6 +107,15 @@
     {% endif %}
 
     <main class="main" id="main" tabindex="-1">
+      {% set _done = request.args.get('done') %}
+      {% if _done in ('saved', 'deleted', 'undone', 'unchanged') %}
+      <div class="alert {{ 'alert-success' if _done != 'unchanged' else 'alert-info' }} done-banner" role="status">
+        {{ {'saved': 'Change saved.', 'deleted': 'Deleted.', 'undone': 'Change undone.', 'unchanged': 'Nothing was different, so nothing was saved.'}[_done] }}
+        {% set _change = request.args.get('change', '')|int(0) %}
+        {% if _change and _done in ('saved', 'deleted') and not read_only_mode %}<a href="/changes/{{ _change }}/undo">Undo</a>{% endif %}
+        {% if _done != 'unchanged' and request.endpoint == 'visit_detail_page' %}<a href="#history">See history</a>{% endif %}
+      </div>
+      {% endif %}
       {% block content %}{% endblock %}
     </main>
   </div>

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_edit_parts.html" import condition_options, delete_link %}
 {% block title %}StreamWatch – {% if mode == 'edit' %}Edit visit{% else %}Add visit{% endif %}{% endblock %}
 {% block content %}
 <div class="page-monitoring page-ops form-page">
@@ -91,7 +92,7 @@
     </section>
 
     <div class="form-actions">
-      <button type="submit" class="btn-primary">{% if mode == 'edit' %}Save changes{% else %}Create visit{% endif %}</button>
+      <button type="submit" class="btn-primary">{% if mode == 'edit' %}Review changes{% else %}Create visit{% endif %}</button>
       {% if mode == 'edit' and visit %}
       <a class="btn-secondary" href="/visits/{{ visit.visit_id }}">Cancel</a>
       {% else %}
@@ -99,5 +100,6 @@
       {% endif %}
     </div>
   </form>
+  {% if mode == 'edit' and not read_only_mode %}{{ delete_link('/visits/' ~ visit.visit_id ~ '/delete', "visit") }}{% endif %}
 </div>
 {% endblock %}

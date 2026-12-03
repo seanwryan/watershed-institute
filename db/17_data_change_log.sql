@@ -4,7 +4,8 @@
 --
 -- The app tags its own changes with who made them:
 --   SELECT set_config('streamwatch.editor', 'Jian Smith', true),
---          set_config('streamwatch.source', 'web app', true);
+--          set_config('streamwatch.source', 'web app', true),
+--          set_config('streamwatch.reason', 'Typo on the field sheet', true);
 -- A bulk reload can skip logging with SET streamwatch.skip_change_log = 'on'.
 -- Volunteer contact details are never copied into the log (recorded as "hidden").
 -- Additive and safe to re-run.
@@ -24,6 +25,11 @@ CREATE TABLE IF NOT EXISTS data_change (
 );
 CREATE INDEX IF NOT EXISTS idx_data_change_record ON data_change (table_name, record_key, changed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_data_change_time ON data_change (changed_at DESC);
+-- Why the change was made (optional; the app asks for it when saving an edit).
+ALTER TABLE data_change ADD COLUMN IF NOT EXISTS reason TEXT;
+-- A visit's history covers its results too, so they're found by the visit they belong to.
+CREATE INDEX IF NOT EXISTS idx_data_change_visit ON data_change ((COALESCE(new_values ->> 'visit_id', old_values ->> 'visit_id')))
+  WHERE table_name IN ('chemical', 'bacteria', 'habitat_assessment');
 
 -- TG_ARGV[0]: primary-key column(s), comma-separated. TG_ARGV[1] (optional):
 -- columns whose values must not be copied into the log.
@@ -73,11 +79,12 @@ BEGIN
   END IF;
 
   INSERT INTO data_change (table_name, record_key, action, changed_by, source, summary,
-                           changed_columns, old_values, new_values)
+                           changed_columns, old_values, new_values, reason)
   VALUES (TG_TABLE_NAME, COALESCE(key_txt, '?'), lower(TG_OP),
           NULLIF(current_setting('streamwatch.editor', true), ''),
           COALESCE(NULLIF(current_setting('streamwatch.source', true), ''), 'direct database change'),
-          left(summary, 1000), changed, old_j, new_j);
+          left(summary, 1000), changed, old_j, new_j,
+          NULLIF(left(current_setting('streamwatch.reason', true), 500), ''));
   RETURN NULL;
 END $$;
 

@@ -11,6 +11,18 @@
     <p class="page-subtitle"><strong>Each row:</strong> {{ info.row }}{% if mode == 'edit' %} Changes are saved straight to the database and recorded in the edit history below.{% endif %}</p>
   </header>
 
+  {% set visit_slugs = {'visit': none, 'chemical': 'chemistry', 'bacteria': 'bacteria', 'habitat_assessment': 'habitat'} %}
+  {% if mode == 'edit' and table in visit_slugs %}
+    {% set vid = key.visit_id if table == 'visit' else (fields|selectattr('name', 'equalto', 'visit_id')|map(attribute='value')|first) %}
+    {% if vid %}
+    {% set slug = visit_slugs[table] %}
+    <div class="alert alert-info visit-editor-hint" role="note">
+      <p><strong>Easier on the visit page.</strong> There you check your changes before saving, see this record's history, and can undo.</p>
+      <p><a class="btn-primary btn-small" href="/visits/{{ vid }}{% if slug %}/{{ slug }}/{{ key.values()|first }}{% endif %}/edit">Edit on the visit page</a>
+        <span class="muted">This page lists every database field, for the rare fix the visit forms don't cover.</span></p>
+    </div>
+    {% endif %}
+  {% endif %}
   {% if request.args.get('saved') == '1' %}<div class="alert alert-success" role="status">Saved. The change is in the edit history below.</div>
   {% elif request.args.get('saved') == '0' %}<div class="alert alert-info" role="status">Nothing changed, so nothing was saved.</div>{% endif %}
   {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
@@ -50,6 +62,8 @@
     <div class="record-actions">
       <label class="record-editor-name"><span>Your name <span class="record-req" aria-hidden="true">*</span></span>
         <input type="text" name="editor" value="{{ editor_name }}" maxlength="80" required autocomplete="name"></label>
+      <label class="record-editor-name"><span>Why <span class="muted">(optional)</span></span>
+        <input type="text" name="reason" maxlength="500"></label>
       <button type="submit" class="btn-primary">{{ 'Add record' if mode == 'new' else 'Save changes' }}</button>
       <a class="btn-secondary" href="{{ url_for('data_table_page', table=table) }}">Cancel</a>
       {% if mode == 'edit' %}<a class="record-delete-link" href="{{ url_for('record_delete', table=table, **key) }}">Delete this record…</a>{% endif %}

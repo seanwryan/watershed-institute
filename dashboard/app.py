@@ -127,6 +127,8 @@ from dashboard import data_tools
 data_tools.register(app, lambda: get_db())
 from dashboard.record_editor import register as register_record_editor
 register_record_editor(app, lambda: get_db())
+from dashboard import edit_flow
+edit_flow.register(app, lambda: get_db())
 from dashboard.search import register as register_search
 register_search(app, lambda: get_db())
 
@@ -1480,6 +1482,7 @@ _CHEM_FORM_FIELDS = [
 ]
 
 _CHEM_PARAM_LABELS = {k: label for k, label in _CHEM_FORM_FIELDS}
+edit_flow.LABELS.update(_CHEM_PARAM_LABELS)
 
 _CHEM_QA_THRESHOLDS = (
     ("water_temp_c", 31, "Water temperature exceeds 31°C (existing StreamWatch review threshold)."),
@@ -1800,7 +1803,7 @@ def _empty_chemical_form(overrides=None):
         }
     )
     if overrides:
-        form.update({k: ("" if v is None else str(v)) for k, v in overrides.items()})
+        form.update({k: edit_flow.plain(v) for k, v in overrides.items()})
     return form
 
 
@@ -2117,6 +2120,7 @@ def visit_new():
             return _form_error(val_err)
 
         try:
+            edit_flow.tag(cur)  # who added it, if they have saved an edit this session
             cur.execute(
                 """
                 INSERT INTO visit (
@@ -2188,6 +2192,7 @@ def visit_detail_page(visit_id):
         bacteria = _load_visit_bacteria(cur, visit_id)
         habitats = _load_visit_habitats(cur, visit_id, visit.get("habitat_type"))
         macro_summary = _load_macro_summary(cur, visit_id)
+        history = edit_flow.visit_history(cur, visit_id)
         review_notes = data_tools.load_visit_notes(cur, visit_id)
         note_choices = data_tools.note_targets(cur, visit_id) if review_notes is not None else []
         note_on = request.args.get("note_on", "")
@@ -2222,6 +2227,7 @@ def visit_detail_page(visit_id):
             note_choices=note_choices,
             note_on=note_on if note_on in dict(note_choices) else "visit",
             context=context,
+            history=history,
         )
     finally:
         conn.close()
@@ -2311,7 +2317,17 @@ def visit_edit(visit_id):
         if val_err:
             return _form_error(val_err)
 
+        gate = edit_flow.review(
+            cur, [], table="visit", record_id=visit_id, visit=header,
+            proposed={k: parsed[k] for k in ("site_id", "sample_date", "sample_time", "sample_code",
+                                             "method_id", "equipment_id", "notes")},
+            action=url_for("visit_edit", visit_id=visit_id), title="Edit visit",
+            back=url_for("visit_edit", visit_id=visit_id))
+        if gate.response:
+            return gate.response
+
         try:
+            gate.save(cur)
             cur.execute(
                 """
                 UPDATE visit SET
@@ -2339,6 +2355,7 @@ def visit_edit(visit_id):
             if cur.rowcount != 1:
                 conn.rollback()
                 return _form_error("Visit not found.")
+            change_id = edit_flow.last_change_id(cur, "visit", visit_id)
             conn.commit()
         except Exception:
             conn.rollback()
@@ -2355,7 +2372,7 @@ def visit_edit(visit_id):
                 ),
             ), 500
 
-        return redirect(url_for("visit_detail_page", visit_id=visit_id))
+        return edit_flow.done(visit_id, "saved", change_id)
     finally:
         conn.close()
 
@@ -2464,6 +2481,7 @@ def chemical_new(visit_id):
                 vals.append(parsed["values"][key])
 
         try:
+            edit_flow.tag(cur)  # who added it, if they have saved an edit this session
             cur.execute(
                 "INSERT INTO chemical ("
                 + ", ".join(cols)
@@ -2609,7 +2627,17 @@ def chemical_edit(visit_id, chemical_id):
                 status=400,
             )
 
+        gate = edit_flow.review(
+            cur, conditions, table="chemical", record_id=chemical_id, visit=visit,
+            proposed={"method_id": parsed["method_id"], "data_condition_id": parsed["data_condition_id"],
+                      "detection_limit_note": parsed["detection_limit_note"], **parsed["values"]},
+            action=url_for("chemical_edit", visit_id=visit_id, chemical_id=chemical_id),
+            title="Edit chemistry", back=url_for("chemical_edit", visit_id=visit_id, chemical_id=chemical_id))
+        if gate.response:
+            return gate.response
+
         try:
+            gate.save(cur)
             cur.execute(
                 """
                 UPDATE chemical SET
@@ -2649,6 +2677,7 @@ def chemical_edit(visit_id, chemical_id):
             if cur.rowcount != 1:
                 conn.rollback()
                 abort(404)
+            change_id = edit_flow.last_change_id(cur, "chemical", chemical_id)
             conn.commit()
         except Exception:
             conn.rollback()
@@ -2665,10 +2694,8 @@ def chemical_edit(visit_id, chemical_id):
             )
 
         if qa_warnings:
-            return redirect(
-                url_for("visit_detail_page", visit_id=visit_id, qa_warn="1")
-            )
-        return redirect(url_for("visit_detail_page", visit_id=visit_id))
+            return edit_flow.done(visit_id, "saved", change_id, qa_warn="1")
+        return edit_flow.done(visit_id, "saved", change_id)
     finally:
         conn.close()
 
@@ -2744,6 +2771,7 @@ def bacteria_new(visit_id):
             )
 
         try:
+            edit_flow.tag(cur)  # who added it, if they have saved an edit this session
             cur.execute(
                 """
                 INSERT INTO bacteria (
@@ -2861,7 +2889,17 @@ def bacteria_edit(visit_id, bacteria_id):
                 status=400,
             )
 
+        gate = edit_flow.review(
+            cur, conditions, table="bacteria", record_id=bacteria_id, visit=visit,
+            proposed={k: parsed[k] for k in ("data_condition_id", "e_coli_mpn_100ml", "total_coliform_mpn",
+                                             "detection_limit_note", "holding_time_flag", "holding_temp_flag")},
+            action=url_for("bacteria_edit", visit_id=visit_id, bacteria_id=bacteria_id),
+            title="Edit bacteria result", back=url_for("bacteria_edit", visit_id=visit_id, bacteria_id=bacteria_id))
+        if gate.response:
+            return gate.response
+
         try:
+            gate.save(cur)
             cur.execute(
                 """
                 UPDATE bacteria SET
@@ -2887,6 +2925,7 @@ def bacteria_edit(visit_id, bacteria_id):
             if cur.rowcount != 1:
                 conn.rollback()
                 abort(404)
+            change_id = edit_flow.last_change_id(cur, "bacteria", bacteria_id)
             conn.commit()
         except Exception:
             conn.rollback()
@@ -2900,7 +2939,7 @@ def bacteria_edit(visit_id, bacteria_id):
                 status=500,
             )
 
-        return redirect(url_for("visit_detail_page", visit_id=visit_id))
+        return edit_flow.done(visit_id, "saved", change_id)
     finally:
         conn.close()
 
@@ -2935,6 +2974,7 @@ _HABITAT_LOW_FIELDS = [
 _HABITAT_ALL_METRIC_KEYS = [
     f[0] for f in (_HABITAT_SHARED_FIELDS + _HABITAT_HIGH_FIELDS + _HABITAT_LOW_FIELDS)
 ]
+edit_flow.LABELS.update({k: label for k, label, _kd in _HABITAT_SHARED_FIELDS + _HABITAT_HIGH_FIELDS + _HABITAT_LOW_FIELDS})
 
 
 def _habitat_gradient_mode(habitat_type):
@@ -3486,6 +3526,7 @@ def habitat_new(visit_id):
                 vals.append(parsed["values"][key])
 
         try:
+            edit_flow.tag(cur)  # who added it, if they have saved an edit this session
             cur.execute(
                 "INSERT INTO habitat_assessment ("
                 + ", ".join(cols)
@@ -3608,9 +3649,17 @@ def habitat_edit(visit_id, habitat_id):
                 vals.append(parsed["values"].get(key))
             else:
                 vals.append(None)
+        proposed = dict(zip([p.split(" = ")[0] for p in set_parts], vals))
+        gate = edit_flow.review(
+            cur, conditions, table="habitat_assessment", record_id=habitat_id, visit=visit, proposed=proposed,
+            action=url_for("habitat_edit", visit_id=visit_id, habitat_id=habitat_id),
+            title="Edit habitat assessment", back=url_for("habitat_edit", visit_id=visit_id, habitat_id=habitat_id))
+        if gate.response:
+            return gate.response
         vals.extend([habitat_id, visit_id])
 
         try:
+            gate.save(cur)
             cur.execute(
                 "UPDATE habitat_assessment SET "
                 + ", ".join(set_parts)
@@ -3620,6 +3669,7 @@ def habitat_edit(visit_id, habitat_id):
             if cur.rowcount != 1:
                 conn.rollback()
                 abort(404)
+            change_id = edit_flow.last_change_id(cur, "habitat_assessment", habitat_id)
             conn.commit()
         except Exception:
             conn.rollback()
@@ -3635,7 +3685,7 @@ def habitat_edit(visit_id, habitat_id):
                 status=500,
             )
 
-        return redirect(url_for("visit_detail_page", visit_id=visit_id))
+        return edit_flow.done(visit_id, "saved", change_id)
     finally:
         conn.close()
 

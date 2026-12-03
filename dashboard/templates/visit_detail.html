@@ -77,7 +77,7 @@
           <div>
             <strong>{% if chemistry|length > 1 %}Chemistry package {{ loop.index }}{% else %}Chemistry{% endif %}</strong>
             {% if c.method_name %}<span class="site-meta-item">{{ c.method_name }}</span>{% endif %}
-            {% if c.data_condition %}<span class="badge">{{ c.data_condition }}</span>{% endif %}
+            {% if c.data_condition %}<span class="badge">{{ c.data_condition|condition_name }}</span>{% endif %}
           </div>
           {% if not read_only_mode %}
           <a class="home-panel-action" href="/visits/{{ visit.visit_id }}/chemistry/{{ c.chemical_id }}/edit">Edit</a>
@@ -125,7 +125,7 @@
         <div class="result-package-head">
           <div>
             <strong>Bacteria result</strong>
-            {% if b.data_condition %}<span class="badge">{{ b.data_condition }}</span>{% endif %}
+            {% if b.data_condition %}<span class="badge">{{ b.data_condition|condition_name }}</span>{% endif %}
           </div>
           {% if not read_only_mode %}
           <a class="home-panel-action" href="/visits/{{ visit.visit_id }}/bacteria/{{ b.bacteria_id }}/edit">Edit</a>
@@ -187,7 +187,7 @@
         <div class="result-package-head">
           <div>
             <strong>Assessment {{ loop.index }}</strong>
-            {% if h.data_condition %}<span class="badge">{{ h.data_condition }}</span>{% endif %}
+            {% if h.data_condition %}<span class="badge">{{ h.data_condition|condition_name }}</span>{% endif %}
           </div>
           {% if not read_only_mode %}
           <a class="home-panel-action" href="/visits/{{ visit.visit_id }}/habitat/{{ h.habitat_id }}/edit">Edit</a>
@@ -292,6 +292,40 @@
       {% else %}<a class="tag tag-link" href="{{ href }}" title="Add {{ label|lower }}{% if why %} ({{ why }}){% endif %}">+ {{ label }}</a>{% endif %}
     {% endfor %}
   </div>
+  {% endif %}
+
+  {% if history is not none and not public_demo_mode %}
+  <section class="panel change-history" id="history" aria-labelledby="visit-history-title">
+    <div class="home-panel-head">
+      <h2 class="home-panel-title" id="visit-history-title">Change history</h2>
+    </div>
+    {% if history %}
+    <ol class="history-list">
+      {% for h in history %}
+      <li class="history-item history-{{ h.action }}">
+        <div class="history-meta">
+          <strong>{{ h.what }}</strong>
+          <span class="muted">{{ h.changed_at|fdatetime }} · {{ h.changed_by or ('name not recorded' if h.source == 'web app' else h.source) }}</span>
+          {% if h.can_undo and not read_only_mode %}<a class="history-undo" href="/changes/{{ h.change_id }}/undo">Undo</a>{% endif %}
+        </div>
+        {% if h.parts %}
+        <ul class="history-parts">
+          {% for p in h.parts %}
+          <li><span class="history-field">{{ p.label }}</span>
+            <span class="change-old">{% if p.old is none %}blank{% else %}{{ p.old }}{% endif %}</span>
+            <span aria-hidden="true">→</span><span class="sr-only">changed to</span>
+            <span class="change-new">{% if p.new is none %}blank{% else %}{{ p.new }}{% endif %}</span></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        {% if h.reason %}<p class="history-reason">{{ h.reason }}</p>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}
+    <p class="muted">No changes recorded yet. Edits made in the app are listed here with who made them and why, and the latest change to each record can be undone.</p>
+    {% endif %}
+  </section>
   {% endif %}
 
   {% if review_notes is not none and not public_demo_mode %}

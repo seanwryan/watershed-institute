@@ -195,8 +195,10 @@ def friendly_db_error(exc):
 
 
 def tag_change(cur, editor):
-    cur.execute("SELECT set_config('streamwatch.editor', %s, true), set_config('streamwatch.source', 'web app', true)",
-                (editor,))
+    """Who made this transaction's changes, and why (the form's optional reason); the trigger records both."""
+    cur.execute("SELECT set_config('streamwatch.editor', %s, true), set_config('streamwatch.source', 'web app', true), "
+                "set_config('streamwatch.reason', %s, true)",
+                (editor, (request.form.get("reason") or "").strip()[:500]))
 
 
 # ------------------------------------------------------------------ history

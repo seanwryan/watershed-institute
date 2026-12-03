@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_edit_parts.html" import condition_options, delete_link %}
 {% block title %}StreamWatch – {% if mode == 'edit' %}Edit chemistry{% else %}Add chemistry{% endif %}{% endblock %}
 {% block content %}
 <div class="page-monitoring page-ops form-page">
@@ -10,7 +11,7 @@
     <span class="breadcrumb-sep" aria-hidden="true">/</span>
     {% endif %}
     {% if visit and visit.visit_id %}
-    <a href="/visits/{{ visit.visit_id }}">Visit{% if visit.sample_date %} {{ visit.sample_date }}{% endif %}</a>
+    <a href="/visits/{{ visit.visit_id }}">Visit{% if visit.sample_date %} {{ visit.sample_date|fdate }}{% endif %}</a>
     <span class="breadcrumb-sep" aria-hidden="true">/</span>
     {% endif %}
     <span aria-current="page">{% if mode == 'edit' %}Edit chemistry{% else %}Add chemistry{% endif %}</span>
@@ -20,7 +21,7 @@
     <h1>{% if mode == 'edit' %}Edit chemistry package{% else %}Add chemistry package{% endif %}</h1>
     <p class="page-subtitle">
       {% if visit and visit.site_code %}
-      {{ visit.site_code }}{% if visit.sample_date %} · {{ visit.sample_date }}{% endif %}.
+      {{ visit.site_code }}{% if visit.sample_date %} · {{ visit.sample_date|fdate }}{% endif %}.
       {% endif %}
       Multiple chemistry packages may be recorded for one visit.
     </p>
@@ -59,12 +60,7 @@
         <div class="form-field">
           <label for="data_condition_id">Data condition</label>
           <select id="data_condition_id" name="data_condition_id">
-            <option value="">—</option>
-            {% for c in conditions %}
-            <option value="{{ c.data_condition_id }}" {% if form.data_condition_id == (c.data_condition_id|string) %}selected{% endif %}>
-              {{ c.code }}{% if c.description %} — {{ c.description }}{% endif %}
-            </option>
-            {% endfor %}
+            {{ condition_options(conditions, form.data_condition_id) }}
           </select>
           <p class="form-help">Optional. Leave blank if not yet assigned. Conditions are not set automatically from values.</p>
         </div>
@@ -141,10 +137,11 @@
     </section>
 
     <div class="form-actions">
-      <button type="submit" class="btn-primary">{% if mode == 'edit' %}Save chemistry{% else %}Save chemistry package{% endif %}</button>
+      <button type="submit" class="btn-primary">{% if mode == 'edit' %}Review changes{% else %}Save chemistry package{% endif %}</button>
       <a class="btn-secondary" href="/visits/{{ visit.visit_id }}">Cancel</a>
     </div>
   </form>
+  {% if mode == 'edit' and not read_only_mode %}{{ delete_link('/visits/' ~ visit.visit_id ~ '/chemistry/' ~ chemical_id ~ '/delete', "chemistry result") }}{% endif %}
   {% endif %}
 </div>
 {% endblock %}

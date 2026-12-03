@@ -73,7 +73,7 @@ def test_route_classification_complete():
     app = _load_app()
     routes = verify_route_classification(app)
     assert {endpoint for endpoint, _, _ in routes} == PREVIEW_POST_ENDPOINTS | WRITE_ENDPOINTS
-    assert len(WRITE_ENDPOINTS) == 30  # +2 (2026-11): Ask-the-data questions; +2 (2026-12): review notes; +3: record editor
+    assert len(WRITE_ENDPOINTS) == 33  # +2 (2026-11): Ask-the-data questions; +2 (2026-12): review notes; +3: record editor; +3: undo and delete on visits
     assert len(PREVIEW_POST_ENDPOINTS) == 5
     assert not (WRITE_ENDPOINTS & PREVIEW_POST_ENDPOINTS)
 

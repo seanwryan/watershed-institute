@@ -10,7 +10,7 @@ from functools import wraps
 from flask import jsonify, render_template, request
 
 
-# Flask endpoint names for routes that mutate PostgreSQL via the web app (25 total).
+# Flask endpoint names for routes that mutate PostgreSQL via the web app (see the set below).
 WRITE_ENDPOINTS = frozenset(
     {
         "method_reference_edit",
@@ -43,6 +43,9 @@ WRITE_ENDPOINTS = frozenset(
         "record_edit",
         "record_new",
         "record_delete",
+        "change_undo",
+        "result_delete",
+        "visit_delete",
     }
 )
 

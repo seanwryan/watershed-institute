@@ -1,0 +1,37 @@
+{# Shared pieces of the edit pages: who and why, visit breadcrumbs, grouped data conditions. #}
+{% macro signoff(editor_name, reason='', reason_hint='e.g. Typo on the field sheet; confirmed with the volunteer') %}
+<div class="signoff">
+  <label class="signoff-field"><span>Your name <span class="record-req" aria-hidden="true">*</span></span>
+    <input type="text" name="editor" value="{{ editor_name }}" maxlength="80" required autocomplete="name">
+    <small class="form-help">Shown in the history. Remembered until you sign out.</small></label>
+  <label class="signoff-field signoff-reason"><span>Why <span class="muted">(optional)</span></span>
+    <input type="text" name="reason" value="{{ reason }}" maxlength="500" placeholder="{{ reason_hint }}"></label>
+</div>
+{% endmacro %}
+
+{% macro visit_crumbs(visit, here) %}
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  <a href="/sites">Sites</a> <span class="breadcrumb-sep" aria-hidden="true">/</span>
+  <a href="/site/{{ visit.site_code|urlencode }}">{{ visit.site_code }}</a> <span class="breadcrumb-sep" aria-hidden="true">/</span>
+  <a href="/visits/{{ visit.visit_id }}">{{ visit.sample_date|fdate }}</a> <span class="breadcrumb-sep" aria-hidden="true">/</span>
+  <span aria-current="page">{{ here }}</span>
+</nav>
+{% endmacro %}
+
+{# <option>s for a data-condition select, grouped the way a reviewer thinks about them. #}
+{% macro condition_options(conditions, selected) %}
+<option value="">Not set</option>
+{% for title, items in group_conditions(conditions) %}
+<optgroup label="{{ title }}">
+  {% for c in items %}<option value="{{ c.data_condition_id }}" {% if selected == (c.data_condition_id|string) %}selected{% endif %}>{{ c.code|condition_name }}{% if c.description and c.description|lower != c.code|condition_name|lower %} — {{ c.description }}{% endif %}</option>
+  {% endfor %}
+</optgroup>
+{% endfor %}
+{% endmacro %}
+
+{# Delete link at the foot of an edit form. #}
+{% macro delete_link(href, noun) %}
+<div class="form-danger-zone">
+  <a class="btn-link danger-link" href="{{ href }}">Delete this {{ noun }}…</a>
+</div>
+{% endmacro %}

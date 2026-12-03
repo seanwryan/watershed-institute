@@ -31,6 +31,8 @@
         <input type="hidden" name="csrf" value="{{ edit_csrf_token() }}">
         <label class="record-editor-name"><span>Your name <span class="record-req" aria-hidden="true">*</span></span>
           <input type="text" name="editor" value="{{ editor_name }}" maxlength="80" required autocomplete="name"></label>
+        <label class="record-editor-name"><span>Why <span class="muted">(optional)</span></span>
+          <input type="text" name="reason" maxlength="500"></label>
         <button type="submit" class="btn-danger">Delete{% if goes %} all of this{% endif %}</button>
         <a class="btn-secondary" href="{{ url_for('record_edit', table=table, **key) }}">Cancel</a>
       </form>
