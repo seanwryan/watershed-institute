@@ -180,7 +180,12 @@ def api_sites():
     ?status=active (default, used by the maps), inactive, or all.
     """
     status = (request.args.get("status") or "active").strip().lower()
-    where = {"active": "WHERE s.is_active = true", "inactive": "WHERE s.is_active = false", "all": ""}.get(status, "WHERE s.is_active = true")
+    where = {"active": "WHERE s.is_active = true", "inactive": "WHERE s.is_active = false", "all": "",
+             # Active sites with no visit in the newest season on record (the Home "not sampled" card).
+             "due": """WHERE s.is_active = true AND NOT EXISTS (
+                         SELECT 1 FROM visit v2 WHERE v2.site_id = s.site_id
+                         AND v2.sample_date >= make_date((SELECT extract(year FROM max(sample_date))::int FROM visit), 1, 1))"""
+             }.get(status, "WHERE s.is_active = true")
     conn, err = get_db_or_503()
     if err:
         return err
@@ -879,21 +884,23 @@ def export_wqx():
 
 @app.route("/")
 def index():
-    # Render the counts with the page so the tiles don't sit on "Loading…";
-    # the page falls back to /api/home_summary if this fails.
-    summary = None
+    """Home: what needs attention (notes, results over a standard, sites not sampled this
+    season, recent edits), the newest visits and the network at a glance. Rendered on the server."""
+    from dashboard.home_hub import home_hub
+
+    summary = hub = None
     conn = None
     try:
         conn = get_db()
-        summary = home_summary(conn.cursor())
-        json.dumps(summary)  # only pass along plain values
+        cur = conn.cursor()
+        summary = home_summary(cur)
+        hub = home_hub(cur, staff=not is_public_demo_mode())
     except Exception:
-        summary = None
-        app.logger.exception("home summary failed")
+        app.logger.exception("home page data failed")
     finally:
         if conn is not None:
             conn.close()
-    return render_template("home.html", summary=summary)
+    return render_template("home.html", summary=summary, hub=hub)
 
 
 @app.route("/map")

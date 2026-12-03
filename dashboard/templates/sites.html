@@ -17,6 +17,7 @@
         <option value="active">Active</option>
         <option value="inactive">Inactive</option>
         <option value="all">All sites</option>
+        <option value="due">Not sampled this season</option>
       </select>
       <a class="btn-secondary" id="sites-csv" href="/reports/sites.csv?status=active">Download CSV</a>
       {% if not read_only_mode %}
@@ -56,7 +57,7 @@
   var allSites = [];
   var statusSel = document.getElementById('site-status');
   var csvLink = document.getElementById('sites-csv');
-  var STATUS_WORDS = { active: 'active sites', inactive: 'inactive sites', all: 'sites' };
+  var STATUS_WORDS = { active: 'active sites', inactive: 'inactive sites', all: 'sites', due: 'active sites not sampled this season' };
   var initialStatus = new URLSearchParams(window.location.search).get('status');
   if (initialStatus && STATUS_WORDS[initialStatus]) statusSel.value = initialStatus;
   var initialQ = new URLSearchParams(window.location.search).get('q');

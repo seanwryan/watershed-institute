@@ -56,8 +56,8 @@ def load_visit_notes(cur, visit_id):
     try:
         cur.execute("SAVEPOINT notes_probe")
         cur.execute("""SELECT note_id, result_table, record_id, body, author, status,
-                              to_char(created_at AT TIME ZONE 'America/New_York', 'Mon DD, YYYY'),
-                              to_char(resolved_at AT TIME ZONE 'America/New_York', 'Mon DD, YYYY')
+                              to_char(created_at AT TIME ZONE 'America/New_York', 'Mon FMDD, YYYY'),
+                              to_char(resolved_at AT TIME ZONE 'America/New_York', 'Mon FMDD, YYYY')
                        FROM record_note WHERE visit_id = %s
                        ORDER BY status = 'resolved', created_at DESC""", (visit_id,))
         rows = cur.fetchall()

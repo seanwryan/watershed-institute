@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_state.html" import state %}
 {% block title %}StreamWatch – Home{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
@@ -6,298 +7,134 @@
 {% endblock %}
 {% block content %}
 {% macro num(v) %}{% if v is number %}{{ '{:,}'.format(v) }}{% else %}—{% endif %}{% endmacro %}
+{% macro tags(v) -%}
+  {% if v.chemistry %}<span class="tag">Chemistry</span>{% endif %}{% if v.bacteria %}<span class="tag">E. coli</span>{% endif %}{% if v.biology %}<span class="tag">Biology</span>{% endif %}{% if v.habitat %}<span class="tag">Habitat</span>{% endif %}
+{%- endmacro %}
+{% set PARAM_NAMES = {'water_temp_c': 'temperature', 'nitrate_ug_l': 'nitrate', 'e_coli_mpn_100ml': 'E. coli'} %}
+{% if not hub %}
+{{ state("Home couldn't load", "The database didn't answer in time. Try again in a moment, or use search to go straight to a site.", code="StreamWatch", actions=[("Try again", "/"), ("Browse sites", "/sites")]) }}
+{% else %}
 {% set sm = summary or {} %}
-<div class="home-dashboard">
-  <section class="home-hero">
-    <h1>StreamWatch</h1>
-    <p class="page-subtitle">Watershed Institute water quality monitoring and operations</p>
-    <p class="page-intro">
-      Review monitoring locations, explore historical water-quality measurements,
-      check data-quality flags, manage program operations, and export data for reporting.
-    </p>
-  </section>
+<div class="page-wide home-v2">
+  <header class="home-head">
+    <div>
+      <h1>Overview</h1>
+      <p class="hub-subtitle">Data through <strong>{{ hub.latest|fdate }}</strong> · {{ num(sm.sampling_visits) }} visits at {{ num(sm.sites_total) }} sites</p>
+    </div>
+    {% if not read_only_mode %}
+    <div class="hub-actions"><a class="btn-primary" href="/visits/new">+ Add visit</a><a class="btn-secondary" href="/imports">Import data</a></div>
+    {% endif %}
+  </header>
 
-  <section class="home-metrics" aria-label="Monitoring summary">
-    <div class="metric">
-      <span class="metric-label" id="metric-sites-label">Total sites</span>
-      <span class="metric-value{% if not summary %} is-muted{% endif %}" id="metric-sites" aria-labelledby="metric-sites-label">{% if summary %}{{ num(sm.sites_total) }}{% else %}Loading…{% endif %}</span>
-    </div>
-    <div class="metric">
-      <span class="metric-label" id="metric-visits-label">Sampling visits</span>
-      <span class="metric-value{% if not summary %} is-muted{% endif %}" id="metric-visits" aria-labelledby="metric-visits-label">{% if summary %}{{ num(sm.sampling_visits) }}{% else %}Loading…{% endif %}</span>
-    </div>
-    <div class="metric">
-      <span class="metric-label" id="metric-chem-label">Chemistry results</span>
-      <span class="metric-value{% if not summary %} is-muted{% endif %}" id="metric-chem" aria-labelledby="metric-chem-label">{% if summary %}{{ num(sm.chemistry_results) }}{% else %}Loading…{% endif %}</span>
-    </div>
-    <div class="metric">
-      <span class="metric-label" id="metric-qa-label">Flagged chemistry results</span>
-      <span class="metric-value{% if not summary %} is-muted{% endif %}" id="metric-qa" aria-labelledby="metric-qa-label">{% if summary %}{{ num(sm.flagged_chemistry_results) }}{% else %}Loading…{% endif %}</span>
-    </div>
-  </section>
+  <h2 class="home-h2">Needs attention</h2>
+  <div class="attention-grid">
+    {% if hub.notes is not none %}
+    <section class="attn-card{% if hub.notes.total %} attn-warn{% endif %}" aria-labelledby="attn-notes">
+      <div class="attn-top"><h3 id="attn-notes">Open review notes</h3><span class="attn-num">{{ num(hub.notes.total) }}</span></div>
+      {% if hub.notes.top %}
+      <ul class="attn-list">{% for n in hub.notes.top %}
+        <li><a href="/visits/{{ n.visit_id }}#review-notes"><strong>{{ n.site_code }}</strong> · {{ n.sample_date|fdate }}<span class="attn-snippet">{{ n.body|truncate(80) }}</span></a></li>
+      {% endfor %}</ul>
+      <a class="attn-more" href="/qa/review?show=open_notes">Review all open notes →</a>
+      {% else %}<p class="attn-empty">Nothing waiting. Notes left on a visit show up here until they're resolved.</p>{% endif %}
+    </section>
+    {% endif %}
 
-  <section class="home-monitor-grid" aria-label="Monitoring overview">
-    <div class="home-map-panel">
-      <div class="home-panel-head">
-        <h2 class="home-panel-title">Monitoring network</h2>
-        <a class="home-panel-action" href="/map">Open full map</a>
-      </div>
-      <p class="muted home-map-note" id="home-map-note">Loading map…</p>
-      <div id="home-map" class="home-map" role="img" aria-label="Map of StreamWatch monitoring sites"></div>
-    </div>
+    <section class="attn-card{% if hub.over.total %} attn-alert{% endif %}" aria-labelledby="attn-over">
+      <div class="attn-top"><h3 id="attn-over">Over a standard</h3><span class="attn-num">{{ num(hub.over.total) }}</span></div>
+      <p class="attn-meta">Results in the 12 months to {{ hub.latest|fdate }}, at {{ hub.over.sites }} site{{ 's' if hub.over.sites != 1 }}</p>
+      {% if hub.over.top %}
+      <ul class="attn-list">{% for o in hub.over.top %}
+        <li><a href="/qa/review?show=over_standard&site_code={{ o.site_code|urlencode }}&date_start={{ hub.over.since }}"><strong>{{ o.site_code }}</strong> · {{ o.total }} result{{ 's' if o.total != 1 }}<span class="attn-snippet">{% for k in o.params %}{{ PARAM_NAMES.get(k, k) }}{{ ', ' if not loop.last }}{% endfor %}</span></a></li>
+      {% endfor %}</ul>
+      <a class="attn-more" href="/qa/review?show=over_standard&date_start={{ hub.over.since }}">See all {{ num(hub.over.total) }} →</a>
+      {% else %}<p class="attn-empty">No results over a standard in the latest 12 months of data.</p>{% endif %}
+    </section>
 
-    <aside class="home-qa-panel" aria-labelledby="home-qa-title">
-      <div class="home-panel-head">
-        <h2 class="home-panel-title" id="home-qa-title">Data quality</h2>
-        <a class="home-panel-action" href="/qa">Data quality</a>
-      </div>
-      <p class="muted" id="home-qa-status"{% if summary %} hidden{% endif %}>Loading data-quality summary…</p>
-      <dl class="home-qa-stats" id="home-qa-stats"{% if not summary %} hidden{% endif %}>
-        <div>
-          <dt>Result flags (all types)</dt>
-          <dd id="qa-flagged">{{ num(sm.qa_flags) }}</dd>
-        </div>
-        <div>
-          <dt>Exceedance flags</dt>
-          <dd id="qa-exceedance">{{ num(sm.exceedance_flags) }}</dd>
-        </div>
-        <div>
-          <dt>Meter-related flags</dt>
-          <dd id="qa-meter">{{ num(sm.meter_related_flags) }}</dd>
-        </div>
+    <section class="attn-card" aria-labelledby="attn-due">
+      <div class="attn-top"><h3 id="attn-due">Not sampled in {{ hub.season }}</h3><span class="attn-num">{{ num(hub.due.total) }}</span></div>
+      <p class="attn-meta">Active sites with no visit this season{% if hub.due.never %} · {{ hub.due.never }} never sampled{% endif %}</p>
+      {% if hub.due.top %}
+      <ul class="attn-list">{% for d in hub.due.top %}
+        <li><a href="/site/{{ d.site_code|urlencode }}"><strong>{{ d.site_code }}</strong>{% if d.waterbody %} · {{ d.waterbody }}{% endif %}<span class="attn-snippet">{% if d.last %}Last sampled {{ d.last|fdate }}{% else %}Never sampled{% endif %}</span></a></li>
+      {% endfor %}</ul>
+      <a class="attn-more" href="/sites?status=due">See all {{ num(hub.due.total) }} →</a>
+      {% else %}<p class="attn-empty">Every active site has a visit in {{ hub.season }}.</p>{% endif %}
+    </section>
+
+    {% if hub.edits is not none %}
+    <section class="attn-card" aria-labelledby="attn-edits">
+      <div class="attn-top"><h3 id="attn-edits">Recent edits</h3></div>
+      {% if hub.edits %}
+      <ul class="attn-list">{% for e in hub.edits[:4] %}
+        <li><a href="/data/data_change"><strong>{{ e.by or 'Unknown' }}</strong> · {{ e.at|fdate }}<span class="attn-snippet">{{ e.summary or (e.action ~ ' ' ~ e.table) }}</span></a></li>
+      {% endfor %}</ul>
+      <a class="attn-more" href="/data/data_change">Full edit history →</a>
+      {% else %}<p class="attn-empty">No edits yet. Every change made in the app, or by a bulk update, is listed here with who made it.</p>{% endif %}
+    </section>
+    {% endif %}
+  </div>
+
+  <div class="home-columns">
+    <section class="panel" aria-labelledby="latest-title">
+      <div class="panel-head"><h2 id="latest-title">Latest visits</h2><a href="/sites">All sites</a></div>
+      {% if hub.visits %}
+      <ul class="visit-list">{% for v in hub.visits %}
+        <li><a href="/visits/{{ v.visit_id }}"><span class="visit-date">{{ v.sample_date|fdate }}</span>
+          <span class="visit-site"><strong>{{ v.site_code }}</strong>{% if v.waterbody %} <span class="muted">{{ v.waterbody }}</span>{% endif %}</span>
+          <span class="visit-tags">{{ tags(v) }}</span></a></li>
+      {% endfor %}</ul>
+      {% else %}<p class="muted">No visits recorded yet.</p>{% endif %}
+    </section>
+
+    <section class="panel home-network" aria-labelledby="net-title">
+      <div class="panel-head"><h2 id="net-title">Monitoring network</h2><a href="/map">Open map</a></div>
+      <div id="home-map" class="home-map-v2" role="img" aria-label="Map of active monitoring sites, colored by when each was last sampled"></div>
+      <p class="map-key"><span><span class="map-dot age-recent"></span>Past year</span><span><span class="map-dot age-mid"></span>1–5 years</span><span><span class="map-dot age-old"></span>Older / never</span></p>
+      <dl class="net-stats">
+        <div><dt>Sites</dt><dd>{{ num(sm.sites_total) }}</dd></div>
+        <div><dt>Visits</dt><dd>{{ num(sm.sampling_visits) }}</dd></div>
+        <div><dt>Chemistry results</dt><dd>{{ num(sm.chemistry_results) }}</dd></div>
+        <div><dt><a href="/qa">Flagged results</a></dt><dd>{{ num(sm.flagged_chemistry_results) }}</dd></div>
       </dl>
-      <p class="muted home-qa-footnote">
-        Flagged results indicate review status; they are not automatically urgent problems.
-      </p>
-    </aside>
-  </section>
-
-  <section class="home-section" aria-labelledby="home-recent-title">
-    <div class="home-panel-head">
-      <h2 class="home-section-title" id="home-recent-title" style="border:0;padding:0;margin:0;">Recent monitoring activity</h2>
-      <a class="home-panel-action" href="/sites">Browse sites</a>
-    </div>
-    <div class="home-activity panel">
-      {% set recent = sm.recent_sites or [] %}
-      <p class="muted" id="home-activity-status"{% if recent %} hidden{% endif %}>{% if summary %}No recent monitoring activity available{% else %}Loading recent monitoring activity…{% endif %}</p>
-      <div class="table-wrap" id="home-activity-wrap"{% if not recent %} hidden{% endif %}>
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Site</th>
-              <th scope="col">Waterbody</th>
-              <th scope="col">Latest sample</th>
-              <th scope="col">Sampling visits</th>
-            </tr>
-          </thead>
-          <tbody id="home-activity-tbody">{% for row in recent %}
-            <tr><td><a href="{{ url_for('site_detail_page', site_code=row.site_code) }}">{{ row.site_code }}</a></td>
-              <td>{{ row.waterbody_name or '—' }}</td><td class="date">{{ row.last_sample_date|fdate }}</td><td>{{ num(row.visit_count) }}</td></tr>{% endfor %}</tbody>
-        </table>
-      </div>
-    </div>
-  </section>
-
-  <section class="home-section" aria-labelledby="home-ops-title"{% if public_demo_mode %} hidden{% endif %}>
-    <h2 class="home-section-title" id="home-ops-title">Program operations</h2>
-    <div class="home-ops-grid">
-      <div class="home-ops-block panel">
-        <h3 class="home-ops-heading">Volunteers</h3>
-        <p class="home-ops-count"><span id="ops-volunteers"{% if not summary %} class="is-muted"{% endif %}>{% if summary %}{{ num(sm.volunteers) }} records{% else %}Loading…{% endif %}</span></p>
-        <p class="muted">Review profiles, training, and site assignments.</p>
-        <a href="/volunteers">Open Volunteers</a>
-      </div>
-      <div class="home-ops-block panel">
-        <h3 class="home-ops-heading">Equipment</h3>
-        <p class="home-ops-count"><span id="ops-equipment"{% if not summary %} class="is-muted"{% endif %}>{% if summary %}{{ num(sm.equipment) }} meters{% else %}Loading…{% endif %}</span></p>
-        <p class="muted">Review CAT meter inventory and testing history.</p>
-        <a href="/equipment">Open Equipment</a>
-      </div>
-    </div>
-  </section>
-
-  <section class="home-section" aria-labelledby="home-actions-title">
-    <h2 class="home-section-title" id="home-actions-title">Quick actions</h2>
-    <div class="home-actions">
-      <a class="btn-secondary" href="/data/ask">Ask the data</a>
-      <a class="btn-secondary" href="/explore">Chart water quality</a>
-      <a class="btn-secondary" href="/data">Browse tables</a>
-      <a class="btn-secondary" href="/sites">Sites</a>
-      <a class="btn-secondary" href="/qa">Data quality</a>
-    </div>
-  </section>
+    </section>
+  </div>
 </div>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}
 <script>
-(function() {
-  function fmtNumber(n) {
-    if (n == null || !isFinite(Number(n))) return null;
-    return Number(n).toLocaleString('en-US');
+(function () {
+  var el = document.getElementById('home-map');
+  if (!el || typeof L === 'undefined') return;
+  var COLORS = { recent: '#2f7d4f', mid: '#c78a1c', old: '#8a8f98' };
+  function age(d) {
+    if (!d) return 'old';
+    var days = (Date.now() - new Date(d + 'T00:00:00').getTime()) / 864e5;
+    return days <= 365 ? 'recent' : days <= 5 * 365 ? 'mid' : 'old';
   }
-
-  function setText(id, text, muted) {
-    var el = document.getElementById(id);
-    if (!el) return;
-    el.textContent = text;
-    el.classList.toggle('is-muted', !!muted);
-  }
-
-  function esc(s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
-
-  function failSummary() {
-    ['metric-sites', 'metric-visits', 'metric-chem', 'metric-qa'].forEach(function(id) {
-      setText(id, 'Unavailable', true);
-    });
-    setText('ops-volunteers', 'Unavailable', true);
-    setText('ops-equipment', 'Unavailable', true);
-    var qaStatus = document.getElementById('home-qa-status');
-    if (qaStatus) qaStatus.textContent = 'Unable to load summary';
-    var act = document.getElementById('home-activity-status');
-    if (act) act.textContent = 'Unable to load recent monitoring activity';
-  }
-
-  // Counts arrive with the page; only fetch them if the server couldn't.
-  ({% if summary %}Promise.resolve(null){% else %}fetch('/api/home_summary'){% endif %})
-    .then(function(r) {
-      if (!r) return null;
-      if (!r.ok) throw new Error(String(r.status));
-      return r.json();
-    })
-    .then(function(data) {
-      if (!data) return;
-      setText('metric-sites', fmtNumber(data.sites_total) || '—', false);
-      setText('metric-visits', fmtNumber(data.sampling_visits) || '—', false);
-      setText('metric-chem', fmtNumber(data.chemistry_results) || '—', false);
-      setText('metric-qa', fmtNumber(data.flagged_chemistry_results) || '—', false);
-
-      setText('ops-volunteers', (fmtNumber(data.volunteers) || '—') + ' records', false);
-      setText('ops-equipment', (fmtNumber(data.equipment) || '—') + ' meters', false);
-
-      var qaStatus = document.getElementById('home-qa-status');
-      var qaStats = document.getElementById('home-qa-stats');
-      if (qaStatus && qaStats) {
-        qaStatus.hidden = true;
-        qaStats.hidden = false;
-        setText('qa-flagged', fmtNumber(data.qa_flags) || '—', false);
-        setText('qa-exceedance', fmtNumber(data.exceedance_flags) || '—', false);
-        setText('qa-meter', fmtNumber(data.meter_related_flags) || '—', false);
-      }
-
-      var actStatus = document.getElementById('home-activity-status');
-      var actWrap = document.getElementById('home-activity-wrap');
-      var tbody = document.getElementById('home-activity-tbody');
-      var recent = data.recent_sites || [];
-      if (!recent.length) {
-        if (actStatus) actStatus.textContent = 'No recent monitoring activity available';
-        return;
-      }
-      if (actStatus) actStatus.hidden = true;
-      if (actWrap) actWrap.hidden = false;
-      if (tbody) {
-        tbody.innerHTML = recent.map(function(row) {
-          var code = esc(row.site_code);
-          return '<tr>' +
-            '<td><a href="/site/' + encodeURIComponent(row.site_code) + '">' + code + '</a></td>' +
-            '<td>' + esc(row.waterbody_name || '—') + '</td>' +
-            '<td class="date">' + esc(window.SW ? SW.fmtDate(row.last_sample_date) : (row.last_sample_date || '—')) + '</td>' +
-            '<td>' + esc(fmtNumber(row.visit_count) || '—') + '</td>' +
-            '</tr>';
-        }).join('');
-      }
-    })
-    .catch(failSummary);
-
-  /* Lightweight Home map: active sites from existing /api/sites (same source as Map page). */
-  var mapNote = document.getElementById('home-map-note');
-  var mapEl = document.getElementById('home-map');
-  if (!mapEl || typeof L === 'undefined') {
-    if (mapNote) mapNote.textContent = 'Map unavailable in this browser.';
-    return;
-  }
-
-  function isValidCoord(lat, lng) {
-    return Number.isFinite(lat) && Number.isFinite(lng)
-      && lat >= -90 && lat <= 90
-      && lng >= -180 && lng <= 180;
-  }
-
-  function frameNetwork(map, latLngs) {
-    if (!latLngs.length) return;
-    if (latLngs.length === 1) {
-      map.setView(latLngs[0], 12);
-      return;
-    }
-    var bounds = L.latLngBounds(latLngs);
-    map.fitBounds(bounds, { padding: [36, 36], maxZoom: 12 });
-  }
-
-  fetch('/api/sites')
-    .then(function(r) {
-      if (!r.ok) throw new Error(String(r.status));
-      return r.json();
-    })
-    .then(function(sites) {
-      if (!Array.isArray(sites)) throw new Error('bad sites');
-      var map = L.map('home-map', { scrollWheelZoom: false });
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 19
-      }).addTo(map);
-
-      var latLngs = [];
-      var skipped = 0;
-      sites.forEach(function(s) {
-        if (s.latitude == null || s.longitude == null || s.latitude === '' || s.longitude === '') {
-          skipped += 1;
-          return;
-        }
-        var lat = Number(s.latitude);
-        var lng = Number(s.longitude);
-        if (!isValidCoord(lat, lng)) {
-          skipped += 1;
-          return;
-        }
-        var ll = L.latLng(lat, lng);
-        var m = L.marker(ll).addTo(map);
-        var label = s.site_code + (s.waterbody_name ? ' – ' + s.waterbody_name : '');
-        var last = s.last_sample_date ? 'Last sample: ' + (window.SW ? SW.fmtDate(s.last_sample_date) : s.last_sample_date) : '';
-        m.bindPopup(
-          '<a href="/site/' + encodeURIComponent(s.site_code) + '">' + label + '</a>' +
-          (last ? '<br><span class="muted">' + last + '</span>' : '')
-        );
-        latLngs.push(ll);
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  var map = L.map(el, { scrollWheelZoom: false, zoomControl: false, attributionControl: true });
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', maxZoom: 19
+  }).addTo(map);
+  map.setView([40.33, -74.66], 10);
+  fetch('/api/sites').then(function (r) { return r.json(); }).then(function (sites) {
+    var pts = [];
+    sites.slice().sort(function (a, b) { return (a.last_sample_date || '').localeCompare(b.last_sample_date || ''); })
+      .forEach(function (s) {
+        var lat = Number(s.latitude), lng = Number(s.longitude);
+        if (s.latitude == null || !isFinite(lat) || !isFinite(lng)) return;
+        var a = age(s.last_sample_date);
+        L.circleMarker([lat, lng], { radius: 5, weight: 1, color: '#fff', fillColor: COLORS[a], fillOpacity: 0.95 })
+          .bindTooltip(esc(s.site_code), { direction: 'top' })
+          .on('click', function () { location.href = '/site/' + encodeURIComponent(s.site_code); })
+          .addTo(map);
+        pts.push([lat, lng]);
       });
-
-      if (!latLngs.length) {
-        if (mapNote) mapNote.textContent = 'No sites with valid coordinates are available to map.';
-        mapEl.style.display = 'none';
-        map.remove();
-        return;
-      }
-
-      // Size the container first, then fit to markers (avoids world-scale initial framing).
-      map.invalidateSize();
-      frameNetwork(map, latLngs);
-      setTimeout(function() {
-        map.invalidateSize();
-        frameNetwork(map, latLngs);
-      }, 100);
-
-      if (mapNote) {
-        var note = latLngs.length + ' mapped active sites';
-        if (skipped) note += '. ' + skipped + ' active sites without usable coordinates';
-        note += '. Inactive sites are omitted from the map.';
-        mapNote.textContent = note;
-      }
-    })
-    .catch(function() {
-      if (mapNote) mapNote.textContent = 'Unable to load monitoring network map.';
-      if (mapEl) mapEl.style.display = 'none';
-    });
+    if (pts.length) map.fitBounds(pts, { padding: [12, 12] });
+  }).catch(function () {});
 })();
 </script>
 {% endblock %}
