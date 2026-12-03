@@ -58,7 +58,8 @@
     <p class="muted">{% if total == 0 and not (q or filters) %}This table is empty so far.{% else %}No rows match.{% endif %}</p>
     {% else %}
     <div class="db-table-scroll">
-      <table class="data-table db-table">
+      <table class="data-table db-table" id="db-table" data-enhance="table" data-server data-panel
+             data-label="rows" data-label-one="{{ info.label }}">
         <thead><tr>
           {% for m in meta %}
           {% set is_sorted = (m.name == sort_col) %}
@@ -70,7 +71,7 @@
         </tr></thead>
         <tbody>
           {% for r in rows %}
-          <tr>
+          <tr{% if info.app %} data-href="{{ info.app.format(**r) }}" data-href-label="Open its page"{% elif can_edit %} data-href="{{ record_url(r) }}" data-href-label="Edit this row"{% endif %}>
             {% for m in meta %}
             {% set v = r[m.name] %}
             <td{% if v is number and v is not boolean and not m.parent %} class="num"{% endif %}>

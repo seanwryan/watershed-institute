@@ -154,11 +154,11 @@
       </div>
       {% if hub.visits %}
       <div class="table-wrap">
-        <table class="data-table data-table-sticky" id="visits-table">
-          <thead><tr><th scope="col">Date</th><th scope="col">Method</th><th scope="col">Results recorded</th><th scope="col">Review</th></tr></thead>
+        <table class="data-table data-table-sticky" id="visits-table" data-enhance="table" data-toolbar="false" data-label="visits">
+          <thead><tr><th scope="col" data-type="date">Date</th><th scope="col">Method</th><th scope="col" data-sortable="false">Results recorded</th><th scope="col">Review</th></tr></thead>
           <tbody>
             {% for v in hub.visits %}
-            <tr data-year="{{ v.sample_date.year if v.sample_date else '' }}"{% if loop.index > 50 %} class="is-extra" hidden{% endif %}>
+            <tr data-href="/visits/{{ v.visit_id }}" data-year="{{ v.sample_date.year if v.sample_date else '' }}"{% if loop.index > 50 %} class="is-extra" hidden{% endif %}>
               <td class="date" data-sort-value="{{ v.sample_date or '' }}"><a class="cell-strong" href="/visits/{{ v.visit_id }}">{{ v.sample_date|fdate }}</a></td>
               <td>{{ v.method or '—' }}</td>
               <td>{% if v.chemistry %}<span class="tag">Chemistry</span>{% endif %}{% if v.bacteria %}<span class="tag">E. coli</span>{% endif %}{% if v.biology %}<span class="tag">Biology</span>{% endif %}{% if v.habitat %}<span class="tag">Habitat</span>{% endif %}{% if not (v.chemistry or v.bacteria or v.biology or v.habitat) %}<span class="muted">None yet</span>{% endif %}</td>
@@ -178,8 +178,8 @@
     <div class="panel table-panel">
       <div class="panel-head panel-head-pad"><h2>Biology scores</h2><a href="/scores?site_code={{ s.site_code|urlencode }}">Chart these scores</a></div>
       {% if hub.bugs %}
-      <div class="table-wrap"><table class="data-table">
-        <thead><tr><th scope="col">Date</th><th scope="col" class="num">NJIS</th><th scope="col" class="num">HGMI</th><th scope="col" class="num">CPMI</th></tr></thead>
+      <div class="table-wrap"><table class="data-table" data-enhance="table" data-toolbar="false">
+        <thead><tr><th scope="col" data-type="date">Date</th><th scope="col" class="num">NJIS</th><th scope="col" class="num">HGMI</th><th scope="col" class="num">CPMI</th></tr></thead>
         <tbody>{% for b in hub.bugs %}<tr>
           <td class="date" data-sort-value="{{ b.date }}"><a class="cell-strong" href="/visits/{{ b.visit_id }}">{{ b.date|fdate }}</a></td>
           <td class="num">{% if b.njis is not none %}{{ '%.1f'|format(b.njis) }}{% if b.njis_rating %} <span class="rating rating-{{ b.njis_rating|lower }}">{{ b.njis_rating }}</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>

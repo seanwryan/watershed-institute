@@ -42,12 +42,12 @@
         <summary>How to read this table</summary>
         <p>Each row shows one stored value, or a record without measurements. Flags and Data Conditions apply to the whole record; they may not identify a particular parameter. Each chemistry package is kept separate. “Not recorded” does not mean accepted. Only stored notes are available; unresolved source wording may be missing.</p>
         <p>Nitrate is in mg/L (as nitrogen), as recorded in the StreamWatch workbook.</p>
-        <p id="review-search-help">Search and sorting apply to this page only. The CSV includes every matching row, using the filters on the left.</p>
+        <p id="review-search-help">Search, filters and sorting in the table apply to this page only. The CSV includes every matching row, using the filters on the left.</p>
       </details>
-      <div class="table-tools"><label for="review-search">Search this page</label><input id="review-search" type="search" placeholder="Value, condition, note…" aria-describedby="review-search-help"><span id="review-count" class="muted" aria-live="polite"></span></div>
-      <div class="table-wrap"><table class="data-table" data-enhance="table" data-search="#review-search" data-count="#review-count">
-        <thead><tr><th scope="col">Site</th><th scope="col" data-type="date">Date</th><th scope="col">Record / method</th><th scope="col">Parameter</th><th scope="col" data-type="number">Value</th><th scope="col">Data Condition</th><th scope="col">Flags</th><th scope="col" data-sortable="false">Notes / visit</th></tr></thead>
-        <tbody>{% for r in rows %}<tr>
+      <div class="table-wrap"><table class="data-table" id="review-table" data-enhance="table" data-panel data-toolbar="true" data-search-help="review-search-help"
+        data-label="results on this page" data-label-one="result">
+        <thead><tr><th scope="col">Site</th><th scope="col" data-type="date">Date</th><th scope="col">Record / method</th><th scope="col">Parameter</th><th scope="col" data-type="number">Value</th><th scope="col">Data Condition</th><th scope="col">Flags</th><th scope="col" data-sortable="false" data-hide>Notes / visit</th></tr></thead>
+        <tbody>{% for r in rows %}<tr data-href="/visits/{{ r.visit_id }}" data-href-label="Open visit">
           <td><a href="/site/{{ r.site_code|urlencode }}">{{ r.site_code }}</a></td><td class="date" data-sort-value="{{ r.sample_date }}">{{ r.sample_date|fdate }}</td>
           <td><a href="{{ r.detail_url }}">{{ r.record_label }}</a>{% if r.has_open_note %} <a class="badge badge-warning" href="/visits/{{ r.visit_id }}#review-notes">Open note</a>{% endif %}{% if r.method %}<br>{{ r.method }}{% endif %}{% if r.sample_code %}<br><span class="muted">{{ r.sample_code }}</span>{% endif %}</td>
           <td>{{ r.parameter_label }}</td><td data-sort-value="{{ r.value if r.value is not none else '' }}">{{ r.value_display }}{% if r.unit %} {{ r.unit }}{% endif %}</td>

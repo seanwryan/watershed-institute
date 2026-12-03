@@ -173,60 +173,69 @@ def health():
         return jsonify({"status": "degraded", "database": "disconnected"}), 503
 
 
+SITE_STATUSES = {
+    "active": "WHERE s.is_active = true",
+    "inactive": "WHERE s.is_active = false",
+    "all": "",
+    # Active sites with no visit in the newest season on record (the Home "not sampled" card).
+    "due": """WHERE s.is_active = true AND NOT EXISTS (
+                SELECT 1 FROM visit v2 WHERE v2.site_id = s.site_id
+                AND v2.sample_date >= make_date((SELECT extract(year FROM max(sample_date))::int FROM visit), 1, 1))""",
+}
+
+
+def _safe_coord(val):
+    if val is None:
+        return None
+    try:
+        f = float(val)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
+
+
+def list_sites(cur, status="active"):
+    """Sites with their latest sample date and visit count. status: active, inactive, all or due."""
+    where = SITE_STATUSES.get(status, SITE_STATUSES["active"])
+    cur.execute(f"""
+        SELECT s.site_id, s.site_code, w.name AS waterbody_name, s.latitude, s.longitude, s.description,
+               (SELECT MAX(v.sample_date)::text FROM visit v WHERE v.site_id = s.site_id),
+               (SELECT COUNT(*) FROM visit v WHERE v.site_id = s.site_id),
+               s.is_active, s.habitat_type::text
+        FROM site s
+        LEFT JOIN waterbody w ON w.waterbody_id = s.waterbody_id
+        {where}
+        ORDER BY s.site_code
+        """)
+    return [
+        {
+            "site_id": r[0],
+            "site_code": r[1],
+            "waterbody_name": r[2],
+            "latitude": _safe_coord(r[3]),
+            "longitude": _safe_coord(r[4]),
+            "description": r[5],
+            "last_sample_date": r[6],
+            "visit_count": r[7],
+            "is_active": r[8],
+            "habitat_type": r[9],
+        }
+        for r in cur.fetchall()
+    ]
+
+
 @app.route("/api/sites")
 def api_sites():
     """List sites with last sample date and visit count (for maps and site pages).
 
-    ?status=active (default, used by the maps), inactive, or all.
+    ?status=active (default, used by the maps), inactive, all, or due.
     """
     status = (request.args.get("status") or "active").strip().lower()
-    where = {"active": "WHERE s.is_active = true", "inactive": "WHERE s.is_active = false", "all": "",
-             # Active sites with no visit in the newest season on record (the Home "not sampled" card).
-             "due": """WHERE s.is_active = true AND NOT EXISTS (
-                         SELECT 1 FROM visit v2 WHERE v2.site_id = s.site_id
-                         AND v2.sample_date >= make_date((SELECT extract(year FROM max(sample_date))::int FROM visit), 1, 1))"""
-             }.get(status, "WHERE s.is_active = true")
     conn, err = get_db_or_503()
     if err:
         return err
     try:
-        cur = conn.cursor()
-        cur.execute(f"""
-            SELECT s.site_id, s.site_code, w.name AS waterbody_name, s.latitude, s.longitude, s.description,
-                   (SELECT MAX(v.sample_date)::text FROM visit v WHERE v.site_id = s.site_id),
-                   (SELECT COUNT(*) FROM visit v WHERE v.site_id = s.site_id),
-                   s.is_active, s.habitat_type::text
-            FROM site s
-            LEFT JOIN waterbody w ON w.waterbody_id = s.waterbody_id
-            {where}
-            ORDER BY s.site_code
-            """)
-        rows = cur.fetchall()
-
-        def _safe_coord(val):
-            if val is None:
-                return None
-            try:
-                f = float(val)
-            except (TypeError, ValueError):
-                return None
-            return f if math.isfinite(f) else None
-
-        return jsonify([
-            {
-                "site_id": r[0],
-                "site_code": r[1],
-                "waterbody_name": r[2],
-                "latitude": _safe_coord(r[3]),
-                "longitude": _safe_coord(r[4]),
-                "description": r[5],
-                "last_sample_date": r[6],
-                "visit_count": r[7],
-                "is_active": r[8],
-                "habitat_type": r[9],
-            }
-            for r in rows
-        ])
+        return jsonify(list_sites(conn.cursor(), status))
     finally:
         conn.close()
 
@@ -908,9 +917,27 @@ def map_page():
     return render_template("map.html")
 
 
+SITE_STATUS_LABELS = (("active", "Active"), ("inactive", "Inactive"), ("all", "All sites"),
+                      ("due", "Not sampled this season"))
+
+
 @app.route("/sites")
 def sites_page():
-    return render_template("sites.html")
+    """Every site in one table, rendered on the server; the status choice reloads the page."""
+    status = (request.args.get("status") or "active").strip().lower()
+    if status not in SITE_STATUSES:
+        status = "active"
+    sites = None
+    conn = None
+    try:
+        conn = get_db()
+        sites = list_sites(conn.cursor(), status)
+    except Exception:
+        app.logger.exception("sites list failed")
+    finally:
+        if conn is not None:
+            conn.close()
+    return render_template("sites.html", sites=sites, status=status, statuses=SITE_STATUS_LABELS)
 
 
 _SITE_TYPES = ("HUC", "Target", "Project", "Legacy", "MUNI", "V.Req")
@@ -5013,26 +5040,7 @@ def api_equipment():
     if err:
         return err
     try:
-        cur = conn.cursor()
-        cur.execute("""
-            SELECT equipment_id, equipment_code, equipment_type, serial_number, status,
-                   last_test_date::text
-            FROM v_equipment_inventory
-            WHERE equipment_code ~* '^TWI[0-9]{3}$'
-            ORDER BY equipment_code
-            """)
-        rows = cur.fetchall()
-        return jsonify([
-            {
-                "equipment_id": r[0],
-                "equipment_code": r[1],
-                "equipment_type": r[2],
-                "serial_number": r[3],
-                "status": r[4],
-                "last_test_date": r[5],
-            }
-            for r in rows
-        ])
+        return jsonify(list_equipment(conn.cursor()))
     finally:
         conn.close()
 
@@ -5092,9 +5100,31 @@ def api_equipment_detail(equipment_code):
         conn.close()
 
 
+def list_equipment(cur):
+    """TWI multiparameter meters with their last test date (from v_equipment_inventory)."""
+    cur.execute("""
+        SELECT equipment_id, equipment_code, equipment_type, serial_number, status,
+               last_test_date::text
+        FROM v_equipment_inventory
+        WHERE equipment_code ~* '^TWI[0-9]{3}$'
+        ORDER BY equipment_code
+        """)
+    return [
+        {
+            "equipment_id": r[0],
+            "equipment_code": r[1],
+            "equipment_type": r[2],
+            "serial_number": r[3],
+            "status": r[4],
+            "last_test_date": r[5],
+        }
+        for r in cur.fetchall()
+    ]
+
+
 @app.route("/equipment")
 def equipment_page():
-    return render_template("equipment.html")
+    return render_template("equipment.html", equipment=_load_list(list_equipment, "equipment"))
 
 
 @app.route("/equipment/<equipment_code>")
@@ -5597,9 +5627,26 @@ def api_volunteer_detail(volunteer_id):
         conn.close()
 
 
+def _load_list(loader, what):
+    """Run a list query for a server-rendered table page; None (the page shows a retry) on failure."""
+    conn = None
+    try:
+        conn = get_db()
+        return loader(conn.cursor())
+    except Exception:
+        app.logger.exception("%s list failed", what)
+        return None
+    finally:
+        if conn is not None:
+            conn.close()
+
+
 @app.route("/volunteers")
 def volunteers_page():
-    return render_template("volunteers.html")
+    def load(cur):
+        cur.execute(_VOLUNTEER_SELECT + " ORDER BY v.last_name, v.first_name, v.volunteer_id")
+        return [_volunteer_row_to_dict(r) for r in cur.fetchall()]
+    return render_template("volunteers.html", volunteers=_load_list(load, "volunteer"))
 
 
 @app.route("/volunteers/new", methods=["GET", "POST"])

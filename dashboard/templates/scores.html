@@ -60,23 +60,19 @@
           <h2 class="home-panel-title" id="scores-table-title">Index results</h2>
           <p class="muted toolbar-count" id="scores-count" aria-live="polite"></p>
         </div>
-        <div class="table-tools">
-          <label for="scores-table-search">Search table</label>
-          <input type="search" id="scores-table-search" placeholder="Site or rating…" autocomplete="off">
-        </div>
         <div class="table-wrap">
-          <table class="data-table data-table-sticky" id="scores-table" data-enhance="table" data-search="#scores-table-search" data-count="#scores-count">
+          <table class="data-table data-table-sticky" id="scores-table" data-enhance="table" data-count="#scores-count" data-label="results" data-csv="biology-scores.csv">
             <thead>
               <tr>
                 <th scope="col">Site</th>
                 <th scope="col" data-type="date">Sample date</th>
                 <th scope="col" class="num th-num" data-type="number">NJIS</th>
-                <th scope="col">NJIS rating</th>
+                <th scope="col" data-filter>NJIS rating</th>
                 <th scope="col" class="num th-num" data-type="number">HGMI (genus)</th>
                 <th scope="col" class="num th-num" data-type="number">HGMI (family)</th>
-                <th scope="col">HGMI rating</th>
+                <th scope="col" data-filter>HGMI rating</th>
                 <th scope="col" class="num th-num" data-type="number">CPMI</th>
-                <th scope="col">CPMI rating</th>
+                <th scope="col" data-filter>CPMI rating</th>
               </tr>
             </thead>
             <tbody id="scores-tbody">

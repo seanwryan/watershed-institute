@@ -1,161 +1,63 @@
 {% extends "base.html" %}
+{% from "_state.html" import state %}
 {% block title %}StreamWatch – Sites{% endblock %}
 {% block content %}
-<div class="page-monitoring">
-  <header class="page-header">
-    <h1>Sites</h1>
-    <p class="page-subtitle">Browse StreamWatch monitoring locations and recent sampling activity.</p>
+{% set status_label = dict(statuses)[status] %}
+<div class="page-wide">
+  <header class="page-header list-head">
+    <div>
+      <h1>Sites</h1>
+      <p class="page-subtitle">Every StreamWatch monitoring location. Click a row to open the site.</p>
+    </div>
+    {% if not read_only_mode %}<div class="hub-actions"><a class="btn-primary" href="/sites/new">+ Add site</a></div>{% endif %}
   </header>
 
-  <div class="toolbar panel">
-    <div class="toolbar-main">
-      <label for="site-search">Search</label>
-      <input type="search" id="site-search" placeholder="Site code or waterbody…" autocomplete="off">
-      <button type="button" class="btn-secondary" id="site-search-clear">Clear</button>
-      <label for="site-status">Status</label>
-      <select id="site-status">
-        <option value="active">Active</option>
-        <option value="inactive">Inactive</option>
-        <option value="all">All sites</option>
-        <option value="due">Not sampled this season</option>
-      </select>
-      <a class="btn-secondary" id="sites-csv" href="/reports/sites.csv?status=active">Download CSV</a>
-      {% if not read_only_mode %}
-      <a class="btn-primary" href="/sites/new">Add site</a>
-      {% endif %}
+  {% if sites is none %}
+  {{ state("Sites couldn't load", "The database didn't answer in time. Try again in a moment.", actions=[("Try again", request.full_path)]) }}
+  {% else %}
+  <section class="panel table-panel">
+    <div class="swt-host" data-swt-toolbar="sites-table">
+      <form class="swt-scope" method="get" action="/sites">
+        <label for="site-status">Show</label>
+        <select id="site-status" name="status" onchange="this.form.submit()">
+          {% for value, label in statuses %}<option value="{{ value }}" {% if value == status %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <noscript><button class="btn-secondary btn-small" type="submit">Show</button></noscript>
+      </form>
     </div>
-    <p class="toolbar-count muted" id="sites-count" aria-live="polite">Loading sites…</p>
-  </div>
-
-  <div class="panel table-panel">
     <div class="table-wrap">
-      <table class="data-table data-table-clickable" id="sites-table" data-enhance="table">
+      <table class="data-table" id="sites-table" data-enhance="table" data-url-state
+             data-label="{{ {'active': 'active sites', 'inactive': 'inactive sites', 'due': 'sites not sampled this season'}.get(status, 'sites') }}" data-label-one="site"
+             data-csv="sites-{{ status }}.csv">
         <thead>
           <tr>
-            <th scope="col">Site</th>
-            <th scope="col">Waterbody</th>
-            <th scope="col">Habitat type</th>
-            <th scope="col" data-type="date">Latest sample</th>
-            <th scope="col" class="num th-num" data-type="number">Sampling visits</th>
+            <th scope="col" data-key="site">Site</th>
+            <th scope="col" data-key="waterbody">Waterbody</th>
+            <th scope="col" data-key="habitat" data-filter>Habitat type</th>
+            {% if status == 'all' %}<th scope="col" data-key="status" data-filter>Status</th>{% endif %}
+            <th scope="col" data-key="latest" data-type="date">Latest sample</th>
+            <th scope="col" data-key="visits" class="num" data-type="number">Sampling visits</th>
+            <th scope="col" data-key="description" data-hide>Description</th>
           </tr>
         </thead>
-        <tbody id="sites-tbody">
-          <tr><td colspan="5" class="muted">Loading…</td></tr>
+        <tbody>
+          {% for s in sites %}
+          <tr data-href="/site/{{ s.site_code|urlencode }}">
+            <td><a class="cell-strong row-anchor" href="/site/{{ s.site_code|urlencode }}">{{ s.site_code }}</a></td>
+            <td>{{ s.waterbody_name or '—' }}</td>
+            <td>{{ s.habitat_type or '—' }}</td>
+            {% if status == 'all' %}<td>{% if s.is_active %}Active{% else %}<span class="muted">Inactive</span>{% endif %}</td>{% endif %}
+            <td data-sort-value="{{ s.last_sample_date or '' }}">{% if s.last_sample_date %}{{ s.last_sample_date|fdate }}{% else %}<span class="muted">Never</span>{% endif %}</td>
+            <td class="num">{{ '{:,}'.format(s.visit_count) }}</td>
+            <td>{{ s.description or '—' }}</td>
+          </tr>
+          {% else %}
+          <tr data-empty-row="true"><td colspan="7" class="muted">{% if status == 'due' %}Every active site has a visit this season.{% else %}No {{ status_label|lower }} sites.{% endif %}</td></tr>
+          {% endfor %}
         </tbody>
       </table>
     </div>
-  </div>
+  </section>
+  {% endif %}
 </div>
-{% endblock %}
-{% block scripts %}
-<script>
-(function() {
-  var tbody = document.getElementById('sites-tbody');
-  var search = document.getElementById('site-search');
-  var clearBtn = document.getElementById('site-search-clear');
-  var countEl = document.getElementById('sites-count');
-  var allSites = [];
-  var statusSel = document.getElementById('site-status');
-  var csvLink = document.getElementById('sites-csv');
-  var STATUS_WORDS = { active: 'active sites', inactive: 'inactive sites', all: 'sites', due: 'active sites not sampled this season' };
-  var initialStatus = new URLSearchParams(window.location.search).get('status');
-  if (initialStatus && STATUS_WORDS[initialStatus]) statusSel.value = initialStatus;
-  var initialQ = new URLSearchParams(window.location.search).get('q');
-  if (initialQ) search.value = initialQ;
-
-  function esc(s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
-
-  function fmtNum(n) {
-    if (n == null || n === '') return '—';
-    return Number(n).toLocaleString('en-US');
-  }
-
-  function fmtDate(iso) {
-    if (!iso) return '—';
-    var m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (!m) return String(iso);
-    var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    return months[parseInt(m[2], 10) - 1] + ' ' + parseInt(m[3], 10) + ', ' + m[1];
-  }
-
-  function filtered() {
-    var q = (search.value || '').trim().toLowerCase();
-    if (!q) return allSites.slice();
-    return allSites.filter(function(s) {
-      return (s.site_code && s.site_code.toLowerCase().indexOf(q) !== -1) ||
-        (s.waterbody_name && s.waterbody_name.toLowerCase().indexOf(q) !== -1);
-    });
-  }
-
-  function render() {
-    var list = filtered();
-    var word = STATUS_WORDS[statusSel.value] || 'sites';
-    countEl.textContent = list.length === allSites.length
-      ? (allSites.length + ' ' + word)
-      : (list.length + ' of ' + allSites.length + ' ' + word);
-
-    if (!list.length) {
-      tbody.innerHTML = '<tr data-empty-row="true"><td colspan="5" class="muted">No sites match your search.</td></tr>';
-      return;
-    }
-
-    tbody.innerHTML = list.map(function(s) {
-      var href = '/site/' + encodeURIComponent(s.site_code);
-      return '<tr class="row-link" tabindex="0" data-href="' + href + '" role="link" aria-label="Open site ' + esc(s.site_code) + '">' +
-        '<td><span class="cell-strong">' + esc(s.site_code) + '</span>' + (s.is_active === false ? ' <span class="muted">(inactive)</span>' : '') + '</td>' +
-        '<td>' + esc(s.waterbody_name || '—') + '</td>' +
-        '<td>' + esc(s.habitat_type || '—') + '</td>' +
-        '<td data-sort-value="' + esc(s.last_sample_date || '') + '">' + esc(fmtDate(s.last_sample_date)) + '</td>' +
-        '<td class="num">' + esc(fmtNum(s.visit_count)) + '</td>' +
-        '</tr>';
-    }).join('');
-    if (window.StreamWatchTables) StreamWatchTables.refresh(document.getElementById('sites-table'));
-  }
-
-  function go(tr) {
-    if (tr && tr.getAttribute('data-href')) window.location.href = tr.getAttribute('data-href');
-  }
-
-  tbody.addEventListener('click', function(e) {
-    var tr = e.target.closest('tr.row-link');
-    go(tr);
-  });
-  tbody.addEventListener('keydown', function(e) {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
-    var tr = e.target.closest('tr.row-link');
-    if (!tr) return;
-    e.preventDefault();
-    go(tr);
-  });
-
-  search.addEventListener('input', render);
-  clearBtn.addEventListener('click', function() {
-    search.value = '';
-    search.focus();
-    render();
-  });
-
-  function load() {
-    var status = statusSel.value;
-    csvLink.href = '/reports/sites.csv?status=' + encodeURIComponent(status === 'all' ? '' : status);
-    countEl.textContent = 'Loading sites…';
-    return fetch('/api/sites?status=' + encodeURIComponent(status))
-      .then(function(r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
-      .then(function(sites) {
-        allSites = Array.isArray(sites) ? sites : [];
-        render();
-      });
-  }
-  statusSel.addEventListener('change', function() { load().catch(function() { countEl.textContent = 'Unable to load sites'; }); });
-
-  load()
-    .catch(function() {
-      countEl.textContent = 'Unable to load sites';
-      tbody.innerHTML = '<tr><td colspan="4" class="error">We couldn\'t load sites right now. Please try again in a moment.</td></tr>';
-    });
-})();
-</script>
 {% endblock %}

@@ -1,152 +1,50 @@
 {% extends "base.html" %}
+{% from "_state.html" import state %}
 {% block title %}StreamWatch – Volunteers{% endblock %}
 {% block content %}
-<div class="page-monitoring page-ops">
-  <header class="page-header">
-    <h1>Volunteers</h1>
-    <p class="page-subtitle">Review StreamWatch volunteer profiles, programs, training, and assignments.</p>
+<div class="page-wide page-ops">
+  <header class="page-header list-head">
+    <div>
+      <h1>Volunteers</h1>
+      <p class="page-subtitle">Volunteer profiles, programs, training and site assignments. Click a row to open a profile.</p>
+    </div>
+    {% if not read_only_mode %}<div class="hub-actions"><a class="btn-primary" href="/volunteers/new">+ Add volunteer</a></div>{% endif %}
   </header>
 
-  <div class="toolbar panel">
-    <div class="toolbar-main">
-      <label for="volunteer-search">Search</label>
-      <input type="search" id="volunteer-search" placeholder="Name or email…" autocomplete="off">
-      <label for="volunteer-status">Status</label>
-      <select id="volunteer-status">
-        <option value="">All statuses</option>
-      </select>
-      <button type="button" class="btn-secondary" id="volunteer-search-clear">Clear</button>
-      {% if not read_only_mode %}
-      <a class="btn-primary" href="/volunteers/new">Add volunteer</a>
-      {% endif %}
-    </div>
-    <p class="toolbar-count muted" id="volunteers-count" aria-live="polite">Loading volunteers…</p>
-  </div>
-
-  <div class="panel table-panel">
+  {% if volunteers is none %}
+  {{ state("Volunteers couldn't load", "The database didn't answer in time. Try again in a moment.", actions=[("Try again", "/volunteers")]) }}
+  {% else %}
+  <section class="panel table-panel">
     <div class="table-wrap">
-      <table class="data-table data-table-clickable" id="volunteers-table" data-enhance="table">
+      <table class="data-table" id="volunteers-table" data-enhance="table" data-url-state
+             data-label="volunteers" data-csv="volunteers.csv">
         <thead>
           <tr>
-            <th scope="col">Name</th>
-            <th scope="col">Status</th>
-            <th scope="col">Programs</th>
-            <th scope="col">Email</th>
+            <th scope="col" data-key="name">Name</th>
+            <th scope="col" data-key="status" data-filter>Status</th>
+            <th scope="col" data-key="programs" data-filter>Programs</th>
+            <th scope="col" data-key="email">Email</th>
+            <th scope="col" data-key="city" data-filter data-hide>Town</th>
           </tr>
         </thead>
-        <tbody id="volunteers-tbody">
-          <tr><td colspan="4" class="muted">Loading…</td></tr>
+        <tbody>
+          {% for v in volunteers %}
+          {% set name = ((v.first_name or '') ~ ' ' ~ (v.last_name or ''))|trim or ('Volunteer ' ~ v.volunteer_id) %}
+          {% set programs = [('CAT', v.active_cat), ('BAT', v.active_bat), ('BACT', v.active_bact)]|selectattr(1)|map(attribute=0)|list %}
+          <tr data-href="/volunteers/{{ v.volunteer_id }}">
+            <td data-sort-value="{{ (v.last_name or '') ~ ' ' ~ (v.first_name or '') }}"><a class="cell-strong row-anchor" href="/volunteers/{{ v.volunteer_id }}">{{ name }}</a></td>
+            <td>{% if v.status %}<span class="badge{% if v.status|lower == 'active' %} badge-success{% elif v.status|lower == 'inactive' %} badge-warning{% endif %}">{{ v.status }}</span>{% else %}—{% endif %}</td>
+            <td data-value="{{ programs|join(', ') if programs else 'None' }}">{% for p in programs %}<span class="badge badge-program">{{ p }}</span> {% else %}<span class="muted">—</span>{% endfor %}</td>
+            <td>{{ v.email or '—' }}</td>
+            <td>{{ v.city_name or '—' }}</td>
+          </tr>
+          {% else %}
+          <tr data-empty-row="true"><td colspan="5" class="muted">No volunteers yet.</td></tr>
+          {% endfor %}
         </tbody>
       </table>
     </div>
-  </div>
+  </section>
+  {% endif %}
 </div>
-{% endblock %}
-{% block scripts %}
-<script>
-(function() {
-  var tbody = document.getElementById('volunteers-tbody');
-  var search = document.getElementById('volunteer-search');
-  var statusSel = document.getElementById('volunteer-status');
-  var clearBtn = document.getElementById('volunteer-search-clear');
-  var countEl = document.getElementById('volunteers-count');
-  var allItems = [];
-
-  function esc(s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
-  function statusBadge(status) {
-    if (!status) return '<span class="muted">—</span>';
-    var s = String(status);
-    var cls = 'badge';
-    var lower = s.toLowerCase();
-    if (lower === 'active') cls += ' badge-success';
-    else if (lower === 'inactive') cls += ' badge-warning';
-    return '<span class="' + cls + '">' + esc(s) + '</span>';
-  }
-  function programBadges(v) {
-    var parts = [];
-    if (v.active_cat) parts.push('<span class="badge badge-program">CAT</span>');
-    if (v.active_bat) parts.push('<span class="badge badge-program">BAT</span>');
-    if (v.active_bact) parts.push('<span class="badge badge-program">BACT</span>');
-    return parts.length ? '<span class="program-badges">' + parts.join(' ') + '</span>' : '<span class="muted">—</span>';
-  }
-  function fullName(v) {
-    return ((v.first_name || '') + ' ' + (v.last_name || '')).trim() || ('Volunteer ' + v.volunteer_id);
-  }
-
-  function filtered() {
-    var q = (search.value || '').trim().toLowerCase();
-    var st = statusSel.value || '';
-    return allItems.filter(function(v) {
-      if (st && String(v.status || '') !== st) return false;
-      if (!q) return true;
-      var name = fullName(v).toLowerCase();
-      var email = (v.email || '').toLowerCase();
-      return name.indexOf(q) !== -1 || email.indexOf(q) !== -1;
-    });
-  }
-
-  function render() {
-    var list = filtered();
-    countEl.textContent = list.length === allItems.length
-      ? (allItems.length + ' volunteers')
-      : (list.length + ' of ' + allItems.length + ' volunteers');
-    if (!list.length) {
-      tbody.innerHTML = '<tr data-empty-row="true"><td colspan="4" class="muted">No volunteers match your filters.</td></tr>';
-      return;
-    }
-    tbody.innerHTML = list.map(function(v) {
-      var href = '/volunteers/' + encodeURIComponent(v.volunteer_id);
-      var name = fullName(v);
-      return '<tr class="row-link" tabindex="0" data-href="' + href + '" role="link" aria-label="Open volunteer ' + esc(name) + '">' +
-        '<td><span class="cell-strong">' + esc(name) + '</span></td>' +
-        '<td>' + statusBadge(v.status) + '</td>' +
-        '<td>' + programBadges(v) + '</td>' +
-        '<td>' + esc(v.email || '—') + '</td>' +
-        '</tr>';
-    }).join('');
-    if (window.StreamWatchTables) StreamWatchTables.refresh(document.getElementById('volunteers-table'));
-  }
-
-  function go(tr) {
-    if (tr && tr.getAttribute('data-href')) window.location.href = tr.getAttribute('data-href');
-  }
-  tbody.addEventListener('click', function(e) { go(e.target.closest('tr.row-link')); });
-  tbody.addEventListener('keydown', function(e) {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
-    var tr = e.target.closest('tr.row-link');
-    if (!tr) return;
-    e.preventDefault();
-    go(tr);
-  });
-  search.addEventListener('input', render);
-  statusSel.addEventListener('change', render);
-  clearBtn.addEventListener('click', function() {
-    search.value = '';
-    statusSel.value = '';
-    search.focus();
-    render();
-  });
-
-  fetch('/api/volunteers')
-    .then(function(r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
-    .then(function(items) {
-      allItems = Array.isArray(items) ? items : [];
-      var statuses = [];
-      allItems.forEach(function(v) {
-        if (v.status && statuses.indexOf(v.status) === -1) statuses.push(v.status);
-      });
-      statuses.sort().forEach(function(s) {
-        statusSel.appendChild(new Option(s, s));
-      });
-      render();
-    })
-    .catch(function() {
-      countEl.textContent = 'Unable to load volunteers';
-      tbody.innerHTML = '<tr><td colspan="4" class="error">We couldn\'t load volunteers right now. Please try again in a moment.</td></tr>';
-    });
-})();
-</script>
 {% endblock %}

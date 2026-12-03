@@ -58,26 +58,21 @@
     <section class="panel table-panel">
       <div class="home-panel-head" style="padding: 0.85rem 1rem 0;">
         <h2 class="home-panel-title">Training records</h2>
-        <p class="muted toolbar-count" id="training-report-count" aria-live="polite">{{ rows|length }} record{{ '' if rows|length == 1 else 's' }}</p>
-      </div>
-      <div class="table-tools">
-        <label for="training-report-search">Search displayed rows</label>
-        <input type="search" id="training-report-search" placeholder="Volunteer, training type…" autocomplete="off" aria-describedby="training-report-search-help">
       </div>
       <div class="table-tools">
         <p class="muted export-hint" id="training-report-search-help">Table search and sorting apply to displayed rows only. CSV downloads use the report filters above, not the table search or sort order.</p>
       </div>
       <div class="table-wrap">
-        <table class="data-table" data-enhance="table" data-search="#training-report-search" data-count="#training-report-count">
+        <table class="data-table" data-enhance="table" data-search-help="training-report-search-help" data-label="training records" data-label-one="training record">
           <thead>
             <tr>
               <th scope="col">Volunteer</th>
-              <th scope="col">Training type</th>
+              <th scope="col" data-filter>Training type</th>
               <th scope="col" data-type="date">Training date</th>
-              <th scope="col">Attendance status</th>
+              <th scope="col" data-filter>Attendance status</th>
               <th scope="col" data-type="date">Expiration</th>
               <th scope="col" class="num th-num" data-type="number">Days until expiration</th>
-              <th scope="col">Expiration status</th>
+              <th scope="col" data-filter>Expiration status</th>
             </tr>
           </thead>
           <tbody>

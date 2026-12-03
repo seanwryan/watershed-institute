@@ -51,8 +51,8 @@ class StaffUsabilityTests(unittest.TestCase):
                 response = self.client.get("/reports/" + report)
                 self.assertEqual(response.status_code, 200)
                 html = response.get_data(as_text=True)
-                self.assertIn("Search displayed rows", html)
-                self.assertIn("aria-describedby=", html)
+                # The table's own search box (drawn by table_enhance.js) is described by the scope note.
+                self.assertIn('data-search-help="', html)
                 self.assertIn("displayed rows only", html)
                 if report == "completeness":
                     self.assertIn("Summary counts do not change", html)

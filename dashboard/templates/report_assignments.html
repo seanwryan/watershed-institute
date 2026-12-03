@@ -61,26 +61,21 @@
     <section class="panel table-panel">
       <div class="home-panel-head" style="padding: 0.85rem 1rem 0;">
         <h2 class="home-panel-title">Assignments</h2>
-        <p class="muted toolbar-count" id="assignments-report-count" aria-live="polite">{{ rows|length }} assignment{{ '' if rows|length == 1 else 's' }}</p>
-      </div>
-      <div class="table-tools">
-        <label for="assignments-report-search">Search displayed rows</label>
-        <input type="search" id="assignments-report-search" placeholder="Volunteer, site, role…" autocomplete="off" aria-describedby="assignments-report-search-help">
       </div>
       <div class="table-tools">
         <p class="muted export-hint" id="assignments-report-search-help">Table search and sorting apply to displayed rows only. CSV downloads use the report filters above, not the table search or sort order.</p>
       </div>
       <div class="table-wrap">
-        <table class="data-table" data-enhance="table" data-search="#assignments-report-search" data-count="#assignments-report-count">
+        <table class="data-table" data-enhance="table" data-search-help="assignments-report-search-help" data-label="assignments">
           <thead>
             <tr>
               <th scope="col">Volunteer</th>
               <th scope="col">Site</th>
               <th scope="col">Waterbody</th>
-              <th scope="col">Role</th>
+              <th scope="col" data-filter>Role</th>
               <th scope="col" data-type="date">Start</th>
               <th scope="col" data-type="date">End</th>
-              <th scope="col">Status</th>
+              <th scope="col" data-filter>Status</th>
             </tr>
           </thead>
           <tbody>

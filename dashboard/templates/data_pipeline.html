@@ -66,14 +66,9 @@
       <div>
         <h2 class="home-panel-title" id="pipeline-lineage-title">Status overview</h2>
       </div>
-      <p class="muted toolbar-count" id="pipeline-lineage-count" aria-live="polite"></p>
-    </div>
-    <div class="table-tools">
-      <label for="pipeline-lineage-search">Search</label>
-      <input type="search" id="pipeline-lineage-search" placeholder="Filter…" autocomplete="off">
     </div>
     <div class="table-wrap">
-      <table class="data-table data-table-sticky" data-enhance="table" data-search="#pipeline-lineage-search" data-count="#pipeline-lineage-count">
+      <table class="data-table data-table-sticky" data-enhance="table" data-label="data areas" data-label-one="data area">
         <caption class="sr-only">Data area, source, processing, destination, and status</caption>
         <thead>
           <tr>
@@ -81,7 +76,7 @@
             <th scope="col">Source</th>
             <th scope="col">Processing</th>
             <th scope="col">Destination</th>
-            <th scope="col">Status</th>
+            <th scope="col" data-filter>Status</th>
           </tr>
         </thead>
         <tbody>
